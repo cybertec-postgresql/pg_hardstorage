@@ -296,7 +296,7 @@ func writeDrillHistoryMarkdown(w io.Writer, b drillHistoryBody) error {
 				s.RTOMinSeconds, s.RTOMedianSeconds, s.RTOMeanSeconds, s.RTOMaxSeconds)
 		}
 		if !s.LatestAt.IsZero() {
-			fmt.Fprintf(bw, "| Latest run | %s |\n", s.LatestAt.Format(time.RFC3339))
+			fmt.Fprintf(bw, "| Latest run | %s |\n", s.LatestAt.UTC().Format(time.RFC3339))
 			fmt.Fprintf(bw, "| Latest verdict | %s |\n", s.LatestVerdict)
 			if s.LatestRTO > 0 {
 				fmt.Fprintf(bw, "| Latest RTO actual | %ds |\n", s.LatestRTO)
@@ -333,7 +333,7 @@ func writeDrillHistoryMarkdown(w io.Writer, b drillHistoryBody) error {
 					issues = fmt.Sprintf("%d (crit %d)", e.IssueCount, e.CriticalCount)
 				}
 				fmt.Fprintf(bw, "| %s | `%s` | `%s` | %s %s | %s | %s | %s |\n",
-					e.GeneratedAt.Format(time.RFC3339),
+					e.GeneratedAt.UTC().Format(time.RFC3339),
 					e.Deployment, e.BackupID,
 					ic, e.Verdict, rto, issues, op)
 			}
@@ -372,7 +372,7 @@ func writeDrillHistoryCompact(w io.Writer, b drillHistoryBody) error {
 	}
 	if !s.LatestAt.IsZero() {
 		fmt.Fprintf(bw, "Latest:             %s — %s",
-			s.LatestAt.Format("2006-01-02T15:04:05Z"), s.LatestVerdict)
+			s.LatestAt.UTC().Format("2006-01-02T15:04:05Z"), s.LatestVerdict)
 		if s.LatestRTO > 0 {
 			fmt.Fprintf(bw, " (RTO %ds)", s.LatestRTO)
 		}
@@ -389,7 +389,7 @@ func writeDrillHistoryCompact(w io.Writer, b drillHistoryBody) error {
 				rto = fmt.Sprintf("%ds", e.RTOActualSeconds)
 			}
 			fmt.Fprintf(tw, "%s\t%s\t%s %s\t%s\t%d\n",
-				e.GeneratedAt.Format("2006-01-02T15:04:05Z"),
+				e.GeneratedAt.UTC().Format("2006-01-02T15:04:05Z"),
 				e.Deployment,
 				drillVerdictIcon(e.Verdict), e.Verdict,
 				rto, e.IssueCount)

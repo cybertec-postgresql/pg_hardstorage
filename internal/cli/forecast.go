@@ -270,8 +270,8 @@ func writeForecastSummary(w io.Writer, r *forecast.Report) error {
 	fmt.Fprintf(bw, "forecast — %s\n", r.URL)
 	fmt.Fprintf(bw, "  Baseline:    %s window (%s → %s)\n",
 		(time.Duration(r.BaselineWindowSeconds) * time.Second).String(),
-		r.BaselineSince.Format(time.RFC3339),
-		r.BaselineUntil.Format(time.RFC3339))
+		r.BaselineSince.UTC().Format(time.RFC3339),
+		r.BaselineUntil.UTC().Format(time.RFC3339))
 	fmt.Fprintf(bw, "  Horizons:    %s\n",
 		strings.Join(horizonNamesFromSeconds(r.HorizonsSeconds), ", "))
 	if r.DeploymentFilter != "" {

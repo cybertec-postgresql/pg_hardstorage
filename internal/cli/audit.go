@@ -590,7 +590,7 @@ func runAuditAnchor(cmd *cobra.Command, repoURL, publisherID string) error {
 	body.LogID = rep.LogID
 	body.ChainHeadHash = rep.ChainHeadHash
 	body.HeadSequence = rep.HeadSequence
-	body.AnchoredAt = rep.AnchoredAt.Format(time.RFC3339)
+	body.AnchoredAt = rep.AnchoredAt.UTC().Format(time.RFC3339)
 	body.PublisherID = rep.PublisherID
 	return d.Result(output.NewResult(cmd.CommandPath()).WithBody(body))
 }

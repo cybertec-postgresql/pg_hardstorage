@@ -322,12 +322,12 @@ func (b timeTravelCreateBody) WriteText(w io.Writer) error {
 	}
 	fmt.Fprintf(bw, "  Target:       %s\n", b.Session.TargetDir)
 	if !b.Session.TargetTime.IsZero() {
-		fmt.Fprintf(bw, "  Recovery to:  %s\n", b.Session.TargetTime.Format(time.RFC3339))
+		fmt.Fprintf(bw, "  Recovery to:  %s\n", b.Session.TargetTime.UTC().Format(time.RFC3339))
 	}
 	if b.Session.TargetLSN != "" {
 		fmt.Fprintf(bw, "  Recovery to:  LSN %s\n", b.Session.TargetLSN)
 	}
-	fmt.Fprintf(bw, "  Expires at:   %s\n", b.Session.ExpiresAt.Format(time.RFC3339))
+	fmt.Fprintf(bw, "  Expires at:   %s\n", b.Session.ExpiresAt.UTC().Format(time.RFC3339))
 	fmt.Fprintf(bw, "\nNext step — start PG:\n  %s", b.StartCmd)
 	_, err := io.WriteString(w, strings.TrimRight(bw.String(), "\n"))
 	return err
@@ -350,7 +350,7 @@ func (b timeTravelListBody) WriteText(w io.Writer) error {
 	for _, s := range b.Sessions {
 		at := s.TargetSpec
 		if at == "" && !s.TargetTime.IsZero() {
-			at = s.TargetTime.Format(time.RFC3339)
+			at = s.TargetTime.UTC().Format(time.RFC3339)
 		}
 		state := "active"
 		if s.IsExpired() {
@@ -358,7 +358,7 @@ func (b timeTravelListBody) WriteText(w io.Writer) error {
 		}
 		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s (%s)\n",
 			s.Name, s.Deployment, s.BackupID, at,
-			s.ExpiresAt.Format(time.RFC3339), state)
+			s.ExpiresAt.UTC().Format(time.RFC3339), state)
 	}
 	if err := tw.Flush(); err != nil {
 		return err

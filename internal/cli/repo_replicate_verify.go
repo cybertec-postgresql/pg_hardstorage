@@ -227,7 +227,7 @@ func writeReplicateVerifyMarkdown(w io.Writer, r *repo.ReplicateVerifyResult) er
 	if r.IncludeWAL {
 		fmt.Fprintln(bw, "| WAL | included |")
 	}
-	fmt.Fprintf(bw, "| Started at | %s |\n", r.StartedAt.Format(time.RFC3339))
+	fmt.Fprintf(bw, "| Started at | %s |\n", r.StartedAt.UTC().Format(time.RFC3339))
 	fmt.Fprintf(bw, "| Walk duration | %d ms |\n", r.DurationMS)
 	fmt.Fprintln(bw)
 

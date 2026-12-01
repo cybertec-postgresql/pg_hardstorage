@@ -30,6 +30,15 @@ pass --tombstone-grace 0 to restore the historical immediate-
 collection behaviour.
 
 .PP
+A soft-deleted backup's manifest, replica copy and tombstone stay
+longer, so \fBbackup undelete --force\fR can still recover what it
+contained: --apply removes them once the deletion is older than
+--deleted-manifest-retention (default 7 days, never less than
+--tombstone-grace; negative keeps them forever), after a sweep that ran
+to the end. The dry-run lists them. A soft-deleted backup under legal
+hold, or one a live incremental still descends from, is kept.
+
+.PP
 Either pass  as a positional, or via --repo. The latter form
 keeps the command shape consistent with other subcommands (rotate,
 list, etc.) for scripting.
@@ -46,6 +55,10 @@ only. See \fBpg_hardstorage approval\fR\&.
 .PP
 \fB--apply\fP[=false]
 	actually delete the orphan chunks (default: dry-run)
+
+.PP
+\fB--deleted-manifest-retention\fP=168h0m0s
+	how long after deletion a soft-deleted backup's manifest is kept (for \fBbackup undelete --force\fR forensics) before --apply removes it; never less than --tombstone-grace; negative keeps them forever
 
 .PP
 \fB-h\fP, \fB--help\fP[=false]

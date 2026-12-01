@@ -268,7 +268,7 @@ func writeComplianceReportSummary(w io.Writer, r *compliance.Report) error {
 	bw := &strings.Builder{}
 	fmt.Fprintf(bw, "compliance report — %s\n", r.URL)
 	fmt.Fprintf(bw, "  Window: %s → %s\n",
-		r.Since.Format(time.RFC3339), r.Until.Format(time.RFC3339))
+		r.Since.UTC().Format(time.RFC3339), r.Until.UTC().Format(time.RFC3339))
 	if r.DeploymentFilter != "" {
 		fmt.Fprintf(bw, "  Filter: deployment %q\n", r.DeploymentFilter)
 	}

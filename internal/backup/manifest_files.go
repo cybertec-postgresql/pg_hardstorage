@@ -9,6 +9,7 @@ import (
 	"iter"
 	"sort"
 	"strings"
+	"sync"
 )
 
 // ErrStreamedManifest is returned when a manifest read with ReadStreaming
@@ -170,45 +171,69 @@ func (fs *fileStream) validate() error {
 	return nil
 }
 
+// manifestListing is one deployment's manifest keys, sorted, with their
+// stored sizes and the backup IDs that carry a tombstone marker.
+type manifestListing struct {
+	prefix     string
+	keys       []string
+	sizes      map[string]int64
+	tombstoned map[string]struct{}
+}
+
+// dead reports whether the manifest at key is tombstoned.
+func (l *manifestListing) dead(key string) bool {
+	rel := strings.TrimPrefix(key, l.prefix)
+	if slash := strings.IndexByte(rel, '/'); slash > 0 {
+		_, dead := l.tombstoned[rel[:slash]]
+		return dead
+	}
+	return false
+}
+
+// listManifests enumerates manifests/<deployment>/backups/ once.
+func (ms *ManifestStore) listManifests(ctx context.Context, deployment string) (*manifestListing, error) {
+	if err := validateStorageID("deployment", deployment); err != nil {
+		return nil, err
+	}
+	l := &manifestListing{
+		prefix:     "manifests/" + deployment + "/backups/",
+		sizes:      map[string]int64{},
+		tombstoned: map[string]struct{}{},
+	}
+	const manifestSuffix = "/manifest.json"
+	const tombstoneSuffix = "/manifest.json.tombstone"
+	for info, err := range ms.sp.List(ctx, l.prefix) {
+		if err != nil {
+			return nil, err
+		}
+		switch {
+		case strings.HasSuffix(info.Key, tombstoneSuffix):
+			rel := strings.TrimPrefix(info.Key, l.prefix)
+			if slash := strings.IndexByte(rel, '/'); slash > 0 {
+				l.tombstoned[rel[:slash]] = struct{}{}
+			}
+		case strings.HasSuffix(info.Key, manifestSuffix):
+			l.keys = append(l.keys, info.Key)
+			l.sizes[info.Key] = info.Size
+		}
+	}
+	sort.Strings(l.keys)
+	return l, nil
+}
+
 func (ms *ManifestStore) listStreamingEntries(ctx context.Context, deployment string, opts StreamOptions, ok bool, includeTombstoned bool, auto bool) iter.Seq2[ManifestEntry, error] {
 	return func(yield func(ManifestEntry, error) bool) {
 		if !ok {
 			yield(ManifestEntry{}, errors.New("backup: streaming list requires a verifier"))
 			return
 		}
-		if err := validateStorageID("deployment", deployment); err != nil {
+		l, err := ms.listManifests(ctx, deployment)
+		if err != nil {
 			yield(ManifestEntry{}, err)
 			return
 		}
-		prefix := "manifests/" + deployment + "/backups/"
-		const manifestSuffix = "/manifest.json"
-		const tombstoneSuffix = "/manifest.json.tombstone"
-		var keys []string
-		sizes := map[string]int64{}
-		tombstoned := map[string]struct{}{}
-		for info, err := range ms.sp.List(ctx, prefix) {
-			if err != nil {
-				yield(ManifestEntry{}, err)
-				return
-			}
-			switch {
-			case strings.HasSuffix(info.Key, tombstoneSuffix):
-				rel := strings.TrimPrefix(info.Key, prefix)
-				if slash := strings.IndexByte(rel, '/'); slash > 0 {
-					tombstoned[rel[:slash]] = struct{}{}
-				}
-			case strings.HasSuffix(info.Key, manifestSuffix):
-				keys = append(keys, info.Key)
-				sizes[info.Key] = info.Size
-			}
-		}
-		sort.Strings(keys)
-		for _, key := range keys {
-			rel := strings.TrimPrefix(key, prefix)
-			dead := false
-			if slash := strings.IndexByte(rel, '/'); slash > 0 {
-				_, dead = tombstoned[rel[:slash]]
-			}
+		for _, key := range l.keys {
+			dead := l.dead(key)
 			if dead && !includeTombstoned {
 				continue
 			}
@@ -216,18 +241,130 @@ func (ms *ManifestStore) listStreamingEntries(ctx context.Context, deployment st
 				m   *Manifest
 				err error
 			)
-			if auto && sizes[key] <= AutoStreamThreshold {
+			if auto && l.sizes[key] <= AutoStreamThreshold {
 				m, err = ms.readHeld(ctx, key, opts)
 			} else {
-				m, err = ms.streamHeader(ctx, key, opts)
+				m, err = ms.streamHeader(ctx, key, opts, nil)
 			}
 			if err != nil {
-				if !yield(ManifestEntry{}, err) {
+				if !yield(ManifestEntry{Key: key}, err) {
 					return
 				}
 				continue
 			}
-			if !yield(ManifestEntry{Manifest: m, Tombstoned: dead}, nil) {
+			if !yield(ManifestEntry{Manifest: m, Tombstoned: dead, Key: key}, nil) {
+				return
+			}
+		}
+	}
+}
+
+// DefaultListWorkers is how many manifests ListHeadersVisit reads at
+// once when the caller passes workers <= 0.
+const DefaultListWorkers = 8
+
+// ListHeadersVisit is ListHeaders (or ListIncludingTombstonedHeaders,
+// with includeTombstoned) for callers that also need every file entry:
+// each manifest is read ONCE, the verifying pass handing its entries to
+// the callback visit(key) returned, where ListHeaders + EachFile read and
+// parse each object twice. Up to workers manifests are read at once
+// (<= 0: DefaultListWorkers); results are yielded in key order, as
+// ListHeaders yields them.
+//
+// visit is called once per manifest, possibly concurrently, before the
+// read. It returns the entry callback and a done func the reading worker
+// calls right after the pass (to release per-manifest state such as a
+// dedup set before the result waits for its turn); either may be nil,
+// and visit itself may be nil. Entries reach the callback BEFORE the
+// signature is checked (see StreamOptions.Verifier): the callback must
+// only accumulate, and whatever it accumulated for a key yielded with an
+// error must be discarded. A failed manifest is yielded with its Key set
+// and Manifest nil.
+func (ms *ManifestStore) ListHeadersVisit(ctx context.Context, deployment string, verifier *Verifier, includeTombstoned bool, workers int, visit func(key string) (fn func(*FileEntry) error, done func())) iter.Seq2[ManifestEntry, error] {
+	return func(yield func(ManifestEntry, error) bool) {
+		if verifier == nil {
+			yield(ManifestEntry{}, errors.New("backup: streaming list requires a verifier"))
+			return
+		}
+		l, err := ms.listManifests(ctx, deployment)
+		if err != nil {
+			yield(ManifestEntry{}, err)
+			return
+		}
+		var keys []string
+		for _, key := range l.keys {
+			if includeTombstoned || !l.dead(key) {
+				keys = append(keys, key)
+			}
+		}
+		if workers <= 0 {
+			workers = DefaultListWorkers
+		}
+		if workers > len(keys) {
+			workers = len(keys)
+		}
+
+		type result struct {
+			e   ManifestEntry
+			err error
+		}
+		// One buffered slot per key: workers never block on a slow
+		// consumer, and the consumer drains them in key order.
+		slots := make([]chan result, len(keys))
+		for i := range slots {
+			slots[i] = make(chan result, 1)
+		}
+		// Deferred in this order so an early stop cancels the reads and
+		// then waits for the workers: none outlives the iterator.
+		var wg sync.WaitGroup
+		defer wg.Wait()
+		ctx, cancel := context.WithCancel(ctx)
+		defer cancel()
+		next := make(chan int)
+		go func() {
+			defer close(next)
+			for i := range keys {
+				select {
+				case next <- i:
+				case <-ctx.Done():
+					return
+				}
+			}
+		}()
+		for w := 0; w < workers; w++ {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				for i := range next {
+					key := keys[i]
+					var (
+						fn   func(*FileEntry) error
+						done func()
+					)
+					if visit != nil {
+						fn, done = visit(key)
+					}
+					m, err := ms.streamHeader(ctx, key, StreamOptions{Verifier: verifier}, fn)
+					if done != nil {
+						done()
+					}
+					if err != nil {
+						slots[i] <- result{ManifestEntry{Key: key}, err}
+						continue
+					}
+					slots[i] <- result{ManifestEntry{Manifest: m, Tombstoned: l.dead(key), Key: key}, nil}
+				}
+			}()
+		}
+		for i := range keys {
+			var r result
+			select {
+			case r = <-slots[i]:
+			case <-ctx.Done():
+				yield(ManifestEntry{}, ctx.Err())
+				return
+			}
+			if !yield(r.e, r.err) {
 				return
 			}
 		}
@@ -235,13 +372,15 @@ func (ms *ManifestStore) listStreamingEntries(ctx context.Context, deployment st
 }
 
 // streamHeader reads one object into a streamed Manifest.
-func (ms *ManifestStore) streamHeader(ctx context.Context, key string, opts StreamOptions) (*Manifest, error) {
+// fn, when non-nil, receives every file entry during the same pass (see
+// StreamManifest for the signature-ordering caveat).
+func (ms *ManifestStore) streamHeader(ctx context.Context, key string, opts StreamOptions, fn func(*FileEntry) error) (*Manifest, error) {
 	rc, err := storage.GetResuming(ctx, ms.sp, key)
 	if err != nil {
 		return nil, err
 	}
 	defer rc.Close()
-	info, err := StreamManifest(rc, opts, nil)
+	info, err := StreamManifest(rc, opts, fn)
 	if err != nil {
 		return nil, err
 	}

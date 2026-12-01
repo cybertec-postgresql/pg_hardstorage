@@ -31,6 +31,14 @@ Operators willing to accept the audit-flagged race (v23 #3) can
 pass --tombstone-grace 0 to restore the historical immediate-
 collection behaviour.
 
+A soft-deleted backup's manifest, replica copy and tombstone stay
+longer, so `backup undelete --force` can still recover what it
+contained: --apply removes them once the deletion is older than
+--deleted-manifest-retention (default 7 days, never less than
+--tombstone-grace; negative keeps them forever), after a sweep that ran
+to the end. The dry-run lists them. A soft-deleted backup under legal
+hold, or one a live incremental still descends from, is kept.
+
 Either pass <url> as a positional, or via --repo. The latter form
 keeps the command shape consistent with other subcommands (rotate,
 list, etc.) for scripting.
@@ -48,12 +56,13 @@ pg_hardstorage repo gc <url> [flags]
 ### Options
 
 ```
-      --apply                      actually delete the orphan chunks (default: dry-run)
-  -h, --help                       help for gc
-      --min-chunk-age duration     minimum age an unreferenced chunk (and stale staging file) must reach before --apply reaps it; defends an in-flight backup whose manifest hasn't committed yet (pass 0 to disable) (default 24h0m0s)
-      --repo string                repository URL — must already exist (positional <url> is also accepted)
-      --require-approval string    approval request ID that must be in approved state for repo.gc + this URL (n-of-m gate; --apply only)
-      --tombstone-grace duration   minimum tombstone age before the manifest's chunks become GC candidates (defends Undelete-after-delete; pass 0 to disable) (default 24h0m0s)
+      --apply                                                actually delete the orphan chunks (default: dry-run)
+      --deleted-manifest-retention backup undelete --force   how long after deletion a soft-deleted backup's manifest is kept (for backup undelete --force forensics) before --apply removes it; never less than --tombstone-grace; negative keeps them forever (default 168h0m0s)
+  -h, --help                                                 help for gc
+      --min-chunk-age duration                               minimum age an unreferenced chunk (and stale staging file) must reach before --apply reaps it; defends an in-flight backup whose manifest hasn't committed yet (pass 0 to disable) (default 24h0m0s)
+      --repo string                                          repository URL — must already exist (positional <url> is also accepted)
+      --require-approval string                              approval request ID that must be in approved state for repo.gc + this URL (n-of-m gate; --apply only)
+      --tombstone-grace duration                             minimum tombstone age before the manifest's chunks become GC candidates (defends Undelete-after-delete; pass 0 to disable) (default 24h0m0s)
 ```
 
 ### Options inherited from parent commands

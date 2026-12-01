@@ -12,14 +12,23 @@ tags:
 
 ## pg_hardstorage backup delete
 
-Soft-delete a specific backup (chunks reclaimed by next repo gc)
+Soft-delete one or more backups (chunks reclaimed by next repo gc)
 
 ### Synopsis
 
-delete tombstones the named backup. The manifest body and
-chunks remain on disk until the next `repo gc --apply` cycle
-clears unreferenced chunks; this split is deliberate so an operator
-who deletes the wrong backup has time to recover.
+delete tombstones the named backup(s). The backup disappears from
+`list` at once; its manifest and chunks remain on disk until the
+tombstone is older than the GC grace (--tombstone-grace, 24h by default),
+after which `repo gc --apply` reclaims the unshared chunks; it
+removes the manifest itself after --deleted-manifest-retention (7 days
+by default). The split is deliberate: an operator who deletes the wrong
+backup has the grace window to `backup undelete` it.
+
+Several backup IDs may be given; they are deleted together, with one
+chain-protection check for the whole set (a parent may be deleted with
+its incremental children in the same call). If any of them cannot be
+deleted — on legal hold, or a live incremental outside the set descends
+from it — none is.
 
 If the backup has live incremental descendants the delete refuses
 (chain-protection: tombstoning an anchor would leave its children
@@ -37,7 +46,7 @@ For automated deletion driven by retention policy, use
 soft-delete plan from the configured policy.
 
 ```
-pg_hardstorage backup delete <deployment> <backup-id> [flags]
+pg_hardstorage backup delete <deployment> <backup-id> [<backup-id>...] [flags]
 ```
 
 ### Options

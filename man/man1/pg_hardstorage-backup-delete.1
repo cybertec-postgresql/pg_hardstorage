@@ -3,20 +3,30 @@
 
 .SH NAME
 .PP
-pg_hardstorage-backup-delete - Soft-delete a specific backup (chunks reclaimed by next repo gc)
+pg_hardstorage-backup-delete - Soft-delete one or more backups (chunks reclaimed by next repo gc)
 
 
 .SH SYNOPSIS
 .PP
-\fBpg_hardstorage backup delete   [flags]\fP
+\fBpg_hardstorage backup delete   [\&...] [flags]\fP
 
 
 .SH DESCRIPTION
 .PP
-delete tombstones the named backup. The manifest body and
-chunks remain on disk until the next \fBrepo gc --apply\fR cycle
-clears unreferenced chunks; this split is deliberate so an operator
-who deletes the wrong backup has time to recover.
+delete tombstones the named backup(s). The backup disappears from
+\fBlist\fR at once; its manifest and chunks remain on disk until the
+tombstone is older than the GC grace (--tombstone-grace, 24h by default),
+after which \fBrepo gc --apply\fR reclaims the unshared chunks; it
+removes the manifest itself after --deleted-manifest-retention (7 days
+by default). The split is deliberate: an operator who deletes the wrong
+backup has the grace window to \fBbackup undelete\fR it.
+
+.PP
+Several backup IDs may be given; they are deleted together, with one
+chain-protection check for the whole set (a parent may be deleted with
+its incremental children in the same call). If any of them cannot be
+deleted — on legal hold, or a live incremental outside the set descends
+from it — none is.
 
 .PP
 If the backup has live incremental descendants the delete refuses

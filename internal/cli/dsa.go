@@ -437,7 +437,7 @@ func (b dsaReportBody) WriteText(w io.Writer) error {
 	bw := &strings.Builder{}
 	r := b.Report
 	fmt.Fprintf(bw, "DSA report %s\n", r.ID)
-	fmt.Fprintf(bw, "  Generated at:        %s\n", r.GeneratedAt.Format(time.RFC3339))
+	fmt.Fprintf(bw, "  Generated at:        %s\n", r.GeneratedAt.UTC().Format(time.RFC3339))
 	fmt.Fprintf(bw, "  Subject ID (SHA-256):%s\n", r.SubjectIDHash)
 	fmt.Fprintf(bw, "  Tenant:              %s\n", r.Tenant)
 	fmt.Fprintf(bw, "  Article:             %s\n", r.Article)
@@ -448,10 +448,10 @@ func (b dsaReportBody) WriteText(w io.Writer) error {
 		from := "—"
 		to := "—"
 		if r.WindowStart != nil {
-			from = r.WindowStart.Format(time.RFC3339)
+			from = r.WindowStart.UTC().Format(time.RFC3339)
 		}
 		if r.WindowEnd != nil {
-			to = r.WindowEnd.Format(time.RFC3339)
+			to = r.WindowEnd.UTC().Format(time.RFC3339)
 		}
 		fmt.Fprintf(bw, "  Window:              %s → %s\n", from, to)
 	}
@@ -492,7 +492,7 @@ func (b dsaReportBody) WriteText(w io.Writer) error {
 				enc = "✓"
 			}
 			fmt.Fprintf(tw, "  %s\t%s\t%s\t%s\t%s\t%s\n",
-				ab.StartedAt.Format(time.RFC3339), ab.Deployment, ab.BackupID,
+				ab.StartedAt.UTC().Format(time.RFC3339), ab.Deployment, ab.BackupID,
 				ab.Type, enc, ab.KEKRef)
 		}
 		_ = tw.Flush()
@@ -547,7 +547,7 @@ func (b dsaListBody) WriteText(w io.Writer) error {
 			short = short[:12] + "…"
 		}
 		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%d\t%d\t%s\n",
-			e.ID, e.GeneratedAt.Format(time.RFC3339),
+			e.ID, e.GeneratedAt.UTC().Format(time.RFC3339),
 			e.Tenant, e.Article,
 			e.ManifestsAffected, e.DeploymentsAffected, short)
 	}

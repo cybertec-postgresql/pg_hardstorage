@@ -777,7 +777,7 @@ func (v rosterView) WriteText(w io.Writer) error {
 		fmt.Fprintf(bw, "  Description: %s\n", v.Description)
 	}
 	fmt.Fprintf(bw, "  Threshold:   %d of %d\n", v.Threshold, len(v.Members))
-	fmt.Fprintf(bw, "  Created at:  %s\n", v.CreatedAt.Format(time.RFC3339))
+	fmt.Fprintf(bw, "  Created at:  %s\n", v.CreatedAt.UTC().Format(time.RFC3339))
 	fmt.Fprintf(bw, "  Created by:  %s (%s)\n", v.CreatedBy, v.CreatorPublicKeyFingerprint)
 	fmt.Fprintf(bw, "  Hash:        %s\n", v.Hash)
 	if v.Trusted {
@@ -814,7 +814,7 @@ func (b rosterListBody) WriteText(w io.Writer) error {
 	for _, e := range b.Entries {
 		fmt.Fprintf(tw, "%s\t%d / %d\t%d\t%s\n",
 			e.ID, e.Threshold, len(e.Members), len(e.Members),
-			e.CreatedAt.Format(time.RFC3339))
+			e.CreatedAt.UTC().Format(time.RFC3339))
 	}
 	_ = tw.Flush()
 	_, err := io.WriteString(w, strings.TrimRight(bw.String(), "\n"))
@@ -836,7 +836,7 @@ func (b thresholdSignBody) WriteText(w io.Writer) error {
 	fmt.Fprintf(bw, "  Signer:    %s (%s)\n", b.Signer, b.PublicKeyFingerprint)
 	fmt.Fprintf(bw, "  Subject:   %s/%s\n", b.Subject.Kind, b.Subject.ID)
 	fmt.Fprintf(bw, "  Roster:    %s\n", b.RosterID)
-	fmt.Fprintf(bw, "  Signed at: %s\n", b.SignedAt.Format(time.RFC3339))
+	fmt.Fprintf(bw, "  Signed at: %s\n", b.SignedAt.UTC().Format(time.RFC3339))
 	_, err := io.WriteString(w, strings.TrimRight(bw.String(), "\n"))
 	return err
 }
@@ -907,7 +907,7 @@ func (b thresholdShowBody) WriteText(w io.Writer) error {
 	fmt.Fprintf(bw, "Attestation %s/%s\n", h.Subject.Kind, h.Subject.ID)
 	fmt.Fprintf(bw, "  Subject hash:  %s\n", h.Subject.Hash)
 	fmt.Fprintf(bw, "  Roster:        %s (hash %s)\n", h.RosterID, h.RosterHash)
-	fmt.Fprintf(bw, "  Created at:    %s\n", h.CreatedAt.Format(time.RFC3339))
+	fmt.Fprintf(bw, "  Created at:    %s\n", h.CreatedAt.UTC().Format(time.RFC3339))
 	if b.RosterAvailable {
 		fmt.Fprintf(bw, "  Threshold:     %d\n", b.Threshold)
 		fmt.Fprintf(bw, "  Distinct OK:   %d\n", b.ValidDistinct)
@@ -938,7 +938,7 @@ func (b thresholdShowBody) WriteText(w io.Writer) error {
 		}
 		fmt.Fprintf(tw, "  %s\t%s\t%s\t%s\t%s\n",
 			s.Signer, s.PublicKeyFingerprint,
-			s.SignedAt.Format(time.RFC3339), valid, s.Reason)
+			s.SignedAt.UTC().Format(time.RFC3339), valid, s.Reason)
 	}
 	_ = tw.Flush()
 	_, err := io.WriteString(w, strings.TrimRight(bw.String(), "\n"))

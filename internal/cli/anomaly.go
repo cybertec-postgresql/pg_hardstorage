@@ -247,7 +247,7 @@ func runAnomalyCheck(cmd *cobra.Command, deployment, repoURL string, threshold f
 }
 
 // manifestToSample is the shape-bridge between backup.Manifest and
-// anomaly.Sample. Mirrors summarizeManifest in list.go but emits the
+// anomaly.Sample. Mirrors the per-row accounting in list.go but emits the
 // detector's input shape — we don't share `backupSummary` because the
 // CLI's summary type and the detector's Sample have different
 // long-term ownership (the summary is a CLI rendering shape, the

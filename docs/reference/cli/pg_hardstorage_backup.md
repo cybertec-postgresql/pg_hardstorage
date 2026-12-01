@@ -88,7 +88,7 @@ pg_hardstorage backup <deployment> [flags]
 
 * [pg_hardstorage](pg_hardstorage.md)	 - PostgreSQL backup, done right.
 * [pg_hardstorage backup compare](pg_hardstorage_backup_compare.md)	 - Diff two backups — file & chunk overlap, size delta, top-N changed files
-* [pg_hardstorage backup delete](pg_hardstorage_backup_delete.md)	 - Soft-delete a specific backup (chunks reclaimed by next repo gc)
+* [pg_hardstorage backup delete](pg_hardstorage_backup_delete.md)	 - Soft-delete one or more backups (chunks reclaimed by next repo gc)
 * [pg_hardstorage backup graph](pg_hardstorage_backup_graph.md)	 - Backup-chain topology + per-node dedup analysis
 * [pg_hardstorage backup undelete](pg_hardstorage_backup_undelete.md)	 - Resurrect one or more soft-deleted backups (removes tombstone marker)
 

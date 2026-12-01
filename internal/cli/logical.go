@@ -642,7 +642,7 @@ func (b logicalListBody) WriteText(w io.Writer) error {
 	for _, s := range b.Streams {
 		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\n",
 			s.Name, s.Deployment, s.Slot, s.Publication, s.SinkKind,
-			s.CreatedAt.Format(time.RFC3339))
+			s.CreatedAt.UTC().Format(time.RFC3339))
 	}
 	if err := tw.Flush(); err != nil {
 		return err

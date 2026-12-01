@@ -252,7 +252,7 @@ func runSloReport(cmd *cobra.Command, scope, repoOverride string) error {
 	sort.Slice(rows, func(i, j int) bool { return rows[i].Deployment < rows[j].Deployment })
 	return d.Result(output.NewResult(cmd.CommandPath()).WithBody(sloReportBody{
 		Count:       len(rows),
-		EvaluatedAt: now.Format(time.RFC3339),
+		EvaluatedAt: now.UTC().Format(time.RFC3339),
 		Deployments: rows,
 	}))
 }

@@ -15,6 +15,7 @@ import (
 
 	"github.com/cybertec-postgresql/pg_hardstorage/internal/approval"
 	"github.com/cybertec-postgresql/pg_hardstorage/internal/audit"
+	"github.com/cybertec-postgresql/pg_hardstorage/internal/backup"
 	"github.com/cybertec-postgresql/pg_hardstorage/internal/output"
 	"github.com/cybertec-postgresql/pg_hardstorage/internal/plugin/storage"
 	"github.com/cybertec-postgresql/pg_hardstorage/internal/repo"
@@ -50,6 +51,7 @@ func newRepoGCCmd() *cobra.Command {
 		requireApproval string
 		tombstoneGrace  time.Duration
 		minChunkAge     time.Duration
+		keepDeleted     time.Duration
 	)
 	c := &cobra.Command{
 		Use:   "gc <url>",
@@ -68,6 +70,14 @@ fully-restorable backup back even if --apply ran in between.
 Operators willing to accept the audit-flagged race (v23 #3) can
 pass --tombstone-grace 0 to restore the historical immediate-
 collection behaviour.
+
+A soft-deleted backup's manifest, replica copy and tombstone stay
+longer, so ` + "`" + `backup undelete --force` + "`" + ` can still recover what it
+contained: --apply removes them once the deletion is older than
+--deleted-manifest-retention (default 7 days, never less than
+--tombstone-grace; negative keeps them forever), after a sweep that ran
+to the end. The dry-run lists them. A soft-deleted backup under legal
+hold, or one a live incremental still descends from, is kept.
 
 Either pass <url> as a positional, or via --repo. The latter form
 keeps the command shape consistent with other subcommands (rotate,
@@ -88,7 +98,7 @@ only. See ` + "`" + `pg_hardstorage approval` + "`" + `.`,
 				}
 				repoURL = args[0]
 			}
-			return runRepoGC(cmd, repoURL, apply, requireApproval, tombstoneGrace, minChunkAge)
+			return runRepoGC(cmd, repoURL, apply, requireApproval, tombstoneGrace, minChunkAge, keepDeleted)
 		},
 	}
 	c.Flags().StringVar(&repoURL, "repo", "",
@@ -107,10 +117,18 @@ only. See ` + "`" + `pg_hardstorage approval` + "`" + `.`,
 		"minimum tombstone age before the manifest's chunks become GC candidates (defends Undelete-after-delete; pass 0 to disable)")
 	DurationDaysVar(c.Flags(), &minChunkAge, "min-chunk-age", repo.DefaultOrphanMinAge,
 		"minimum age an unreferenced chunk (and stale staging file) must reach before --apply reaps it; defends an in-flight backup whose manifest hasn't committed yet (pass 0 to disable)")
+	DurationDaysVar(c.Flags(), &keepDeleted, "deleted-manifest-retention", defaultDeletedManifestRetention,
+		"how long after deletion a soft-deleted backup's manifest is kept (for `backup undelete --force` forensics) before --apply removes it; never less than --tombstone-grace; negative keeps them forever")
 	return c
 }
 
-func runRepoGC(cmd *cobra.Command, repoURL string, apply bool, approvalID string, tombstoneGrace, minChunkAge time.Duration) error {
+// defaultDeletedManifestRetention is how long `repo gc --apply` keeps a
+// soft-deleted backup's manifest after its deletion. Its chunks go after
+// --tombstone-grace (24h); the manifest stays a while longer so
+// `backup undelete --force` can still recover what the backup contained.
+const defaultDeletedManifestRetention = 7 * 24 * time.Hour
+
+func runRepoGC(cmd *cobra.Command, repoURL string, apply bool, approvalID string, tombstoneGrace, minChunkAge, keepDeleted time.Duration) error {
 	d := DispatcherFrom(cmd)
 	// Positional-or-flag: guard the resolved value, not the flag.
 	if repoURL == "" {
@@ -296,6 +314,55 @@ func runRepoGC(cmd *cobra.Command, repoURL string, apply bool, approvalID string
 		body.ApprovalID = gateReq.ID
 	}
 
+	// Soft-deleted backups past --deleted-manifest-retention: their
+	// manifests and tombstones go — they used to stay in manifests/
+	// forever (#102). Never before --tombstone-grace, so a manifest does
+	// not disappear while gc still counts its chunks, and only after a
+	// sweep that ran to the end. A dry run reports what --apply would
+	// remove.
+	if serr == nil && res.StoppedEarly == "" && keepDeleted >= 0 {
+		purgeAge := keepDeleted
+		if tombstoneGrace > purgeAge {
+			purgeAge = tombstoneGrace
+		}
+		if purgeAge == 0 {
+			purgeAge = -1 // no grace at all, as graceForCall
+		}
+		purge, perr := backup.NewManifestStore(sp).PurgeExpiredTombstones(cmd.Context(), backup.PurgeTombstonedOptions{
+			Grace:  purgeAge,
+			DryRun: !apply,
+		})
+		if perr != nil {
+			notify(output.SeverityWarning, "manifest_purge_incomplete", map[string]any{"detail": perr.Error()})
+		}
+		if purge != nil {
+			body.DeletedManifests = len(purge.Purged)
+			const maxListed = 64
+			for i, p := range purge.Purged {
+				if i >= maxListed {
+					body.DeletedManifestIDs = append(body.DeletedManifestIDs,
+						fmt.Sprintf("... +%d more", len(purge.Purged)-maxListed))
+					break
+				}
+				body.DeletedManifestIDs = append(body.DeletedManifestIDs, p.Deployment+"/"+p.BackupID)
+			}
+			body.DeletedManifestsHeld = purge.SkippedHeld
+			body.DeletedManifestsChained = purge.SkippedChain
+			if apply && len(purge.Failures) > 0 {
+				body.Failures = append(body.Failures, purge.Failures...)
+				if partialErr == nil {
+					partialErr = output.NewError("repo.gc.partial_failure",
+						fmt.Sprintf("repo gc: %d deleted backup manifest(s) could not be removed", len(purge.Failures))).
+						WithSuggestion(&output.Suggestion{
+							Human: "the backups stay tombstoned and the next `repo gc --apply` retries them; review the failures (perms, object lock)",
+						})
+				}
+			} else if len(purge.Failures) > 0 {
+				notify(output.SeverityWarning, "manifest_purge_incomplete", map[string]any{"detail": purge.Failures})
+			}
+		}
+	}
+
 	// Orphans are sorted by hash (repo.Sweep's contract).
 	const maxListedHashes = 64
 	for i, h := range res.Orphans {
@@ -365,6 +432,16 @@ type repoGCBody struct {
 	SkippedReferenced int `json:"skipped_referenced,omitempty"`
 	// StoppedEarly says why the sweep stopped before its last batch.
 	StoppedEarly string `json:"stopped_early,omitempty"`
+	// DeletedManifests counts soft-deleted backups whose tombstone is
+	// past the grace and whose manifest, replica and tombstone this run
+	// removed (dry run: would remove); DeletedManifestIDs names them as
+	// <deployment>/<backup-id> (capped). The Held / Chained counts are
+	// expired tombstones left in place for a legal hold or a live
+	// incremental descendant.
+	DeletedManifests        int      `json:"deleted_manifests,omitempty"`
+	DeletedManifestIDs      []string `json:"deleted_manifest_ids,omitempty"`
+	DeletedManifestsHeld    int      `json:"deleted_manifests_held,omitempty"`
+	DeletedManifestsChained int      `json:"deleted_manifests_chained,omitempty"`
 	// Notices carries warnings in JSON mode (see runRepoGC).
 	Notices []repoGCNotice `json:"notices,omitempty"`
 }
@@ -398,6 +475,22 @@ func (b repoGCBody) WriteText(w io.Writer) error {
 		}
 	} else if b.OrphanCount > 0 || b.StaleTempCount > 0 {
 		fmt.Fprintf(bw, "  (pass --apply to actually delete)\n")
+	}
+	if b.DeletedManifests > 0 {
+		if b.DryRun {
+			fmt.Fprintf(bw, "  %d deleted backup(s) past the tombstone grace; --apply removes their manifests\n", b.DeletedManifests)
+		} else {
+			fmt.Fprintf(bw, "  ✓ removed the manifests of %d deleted backup(s)\n", b.DeletedManifests)
+		}
+		for _, id := range b.DeletedManifestIDs {
+			fmt.Fprintf(bw, "      %s\n", id)
+		}
+	}
+	if b.DeletedManifestsHeld > 0 {
+		fmt.Fprintf(bw, "  %d deleted backup(s) kept: under legal hold\n", b.DeletedManifestsHeld)
+	}
+	if b.DeletedManifestsChained > 0 {
+		fmt.Fprintf(bw, "  %d deleted backup(s) kept: a live incremental still descends from them\n", b.DeletedManifestsChained)
 	}
 	if b.StoppedEarly != "" {
 		fmt.Fprintf(bw, "  ✗ stopped early: %s\n", b.StoppedEarly)

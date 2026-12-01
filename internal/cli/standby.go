@@ -259,7 +259,7 @@ func (b standbyCreateBody) WriteText(w io.Writer) error {
 	fmt.Fprintf(bw, "  Backup:      %s\n", b.Standby.BackupID)
 	fmt.Fprintf(bw, "  Target dir:  %s\n", b.Standby.TargetDir)
 	fmt.Fprintf(bw, "  PG version:  %d\n", b.Standby.PGVersion)
-	fmt.Fprintf(bw, "  Created at:  %s\n", b.Standby.CreatedAt.Format(time.RFC3339))
+	fmt.Fprintf(bw, "  Created at:  %s\n", b.Standby.CreatedAt.UTC().Format(time.RFC3339))
 	fmt.Fprintf(bw, "\nNext step — start PG:\n  %s\n", b.StartCmd)
 	fmt.Fprintf(bw, "\nThe standby will keep applying WAL via:\n  %s wal fetch %s ... --repo %s\n",
 		b.FetchUsing, b.Standby.Deployment, b.Standby.RepoURL)
@@ -283,7 +283,7 @@ func (b standbyListBody) WriteText(w io.Writer) error {
 	for _, s := range b.Standbys {
 		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n",
 			s.Name, s.Deployment, s.BackupID, s.TargetDir,
-			s.CreatedAt.Format(time.RFC3339))
+			s.CreatedAt.UTC().Format(time.RFC3339))
 	}
 	if err := tw.Flush(); err != nil {
 		return err

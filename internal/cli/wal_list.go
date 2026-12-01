@@ -38,8 +38,24 @@ func newWalListCmd() *cobra.Command {
 		limit    int
 	)
 	c := &cobra.Command{
-		Use:          "list <deployment>",
-		Short:        "List committed WAL segments in the repository",
+		Use:   "list <deployment>",
+		Short: "List committed WAL segments in the repository",
+		Long: `list shows the WAL segments committed to the repository for a
+deployment, per timeline, with a gap report.
+
+Only COMPLETE segments are listed. ` + "`" + `wal stream` + "`" + ` commits a segment once
+PostgreSQL has finished writing it, so the segment PostgreSQL is
+writing right now (the newest file in pg_wal) is never in this list:
+pg_wal showing N segments and the repository N-1 is the expected steady
+state, not a lag. The bytes of that open segment are not lost — the
+replication slot holds them until they are committed — and
+` + "`" + `wal stream -v` + "`" + ` reports how far into it the stream is.
+
+On a quiet database a segment can stay open for a long time. To bound
+how long WAL waits before it reaches the repository, set PostgreSQL's
+archive_timeout (it forces a segment switch after that many seconds
+with any activity, also without archive_mode) or call
+pg_switch_wal().`,
 		Args:         cobra.ExactArgs(1),
 		SilenceUsage: true,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -414,6 +430,9 @@ func (b walListBody) WriteText(w io.Writer) error {
 				len(b.Segments), b.SegmentCount)
 		}
 	}
+	fmt.Fprintln(bw, "")
+	fmt.Fprintln(bw, "  Only complete segments are listed: the one PostgreSQL is writing now is")
+	fmt.Fprintln(bw, "  committed when it fills (see `wal list --help` for archive_timeout).")
 	_, err := io.WriteString(w, bw.String())
 	return err
 }

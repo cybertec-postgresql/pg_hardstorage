@@ -8,6 +8,7 @@ import (
 	"io"
 	"sort"
 	"strings"
+	"sync"
 	"text/tabwriter"
 	"time"
 
@@ -80,63 +81,65 @@ func runList(cmd *cobra.Command, deployment, repoURL string, includeDeleted, onl
 	var summaries []backupSummary
 	var skipped int
 	var mismatched int // subset of skipped: failed because the signing key doesn't match
-	// Pre-flight: --only-deleted is a stricter filter on top of
-	// --include-deleted. We always walk the include-tombstoned
-	// iterator when EITHER flag is set; the differentiation is
-	// purely in what we yield to the body.
-	if includeDeleted || onlyDeleted {
-		for entry, err := range store.ListIncludingTombstonedHeaders(cmd.Context(), deployment, verifier) {
-			if err != nil {
-				skipped++
-				// Mirror the live-only path: a key mismatch means the
-				// backup EXISTS but was signed with a different key, so
-				// the "signed with a DIFFERENT key" notice must fire
-				// under --include-deleted / --only-deleted too — without
-				// this the notice silently disappeared for these flags.
-				if errors.Is(err, backup.ErrPublicKeyMismatch) {
-					mismatched++
-				}
-				continue
+
+	// One pass per manifest: the verifying read hands every file entry to
+	// a per-manifest accumulator, and several manifests are read at once.
+	// list used to verify each manifest in one pass and then walk it
+	// again for the size/dedup columns, one manifest after the other —
+	// minutes for a few hundred backups (#103).
+	var (
+		accMu sync.Mutex
+		accs  = map[string]*chunkAccounting{}
+	)
+	visit := func(key string) (func(*backup.FileEntry) error, func()) {
+		a := newChunkAccounting(listSpillMemEntries)
+		accMu.Lock()
+		accs[key] = a
+		accMu.Unlock()
+		return a.add, a.close
+	}
+	// --only-deleted is a stricter filter on top of --include-deleted.
+	// We walk the include-tombstoned listing when EITHER flag is set; the
+	// differentiation is purely in what we yield to the body.
+	withDeleted := includeDeleted || onlyDeleted
+	for entry, err := range store.ListHeadersVisit(cmd.Context(), deployment, verifier, withDeleted, 0, visit) {
+		accMu.Lock()
+		a := accs[entry.Key]
+		delete(accs, entry.Key)
+		accMu.Unlock()
+		if err != nil {
+			skipped++
+			// A key mismatch means the backup EXISTS but was signed with
+			// a different key, so the "signed with a DIFFERENT key"
+			// notice must fire (also under --include-deleted /
+			// --only-deleted).
+			if errors.Is(err, backup.ErrPublicKeyMismatch) {
+				mismatched++
 			}
-			if onlyDeleted && !entry.Tombstoned {
-				continue
-			}
-			s, serr := summarizeManifest(cmd.Context(), entry.Manifest)
-			if serr != nil {
-				skipped++
-				continue
-			}
-			s.Tombstoned = entry.Tombstoned
-			if entry.Tombstoned {
-				// Best-effort tombstone-body read. A read
-				// failure (corrupt marker, schema mismatch,
-				// race) shouldn't break list — the row is
-				// still useful with just Tombstoned=true.
-				if t, terr := store.ReadTombstone(cmd.Context(), deployment, entry.Manifest.BackupID); terr == nil && t != nil {
-					ts := t.TombstonedAt
-					s.DeletedAt = &ts
-					s.DeleteReason = t.Reason
-					s.DeletePolicy = t.Policy
-				}
-			}
-			summaries = append(summaries, s)
+			continue
 		}
-	} else {
-		for m, err := range store.ListHeaders(cmd.Context(), deployment, verifier) {
-			if err != nil {
-				skipped++
-				if errors.Is(err, backup.ErrPublicKeyMismatch) {
-					mismatched++
-				}
-				continue
-			}
-			s, serr := summarizeManifest(cmd.Context(), m)
-			if serr != nil {
-				skipped++
-				continue
-			}
-			summaries = append(summaries, s)
+		if onlyDeleted && !entry.Tombstoned {
+			continue
 		}
+		s := summarizeHeader(entry.Manifest)
+		if a == nil || a.err() != nil {
+			skipped++
+			continue
+		}
+		a.fill(&s)
+		s.Tombstoned = entry.Tombstoned
+		if entry.Tombstoned {
+			// Best-effort tombstone-body read. A read failure (corrupt
+			// marker, schema mismatch, race) shouldn't break list — the
+			// row is still useful with just Tombstoned=true.
+			if t, terr := store.ReadTombstone(cmd.Context(), deployment, entry.Manifest.BackupID); terr == nil && t != nil {
+				ts := t.TombstonedAt
+				s.DeletedAt = &ts
+				s.DeleteReason = t.Reason
+				s.DeletePolicy = t.Policy
+			}
+		}
+		summaries = append(summaries, s)
 	}
 	// Newest first by StoppedAt.
 	sort.Slice(summaries, func(i, j int) bool {
@@ -187,10 +190,10 @@ type backupSummary struct {
 	DeletePolicy     string     `json:"delete_policy,omitempty"`
 }
 
-// summarizeManifest collapses a Manifest into the per-row summary shape.
-// Logical bytes and unique-chunk metrics are computed by walking Files.
-func summarizeManifest(ctx context.Context, m *backup.Manifest) (backupSummary, error) {
-	s := backupSummary{
+// summarizeHeader fills the per-row fields that come from the manifest
+// header alone.
+func summarizeHeader(m *backup.Manifest) backupSummary {
+	return backupSummary{
 		BackupID:   m.BackupID,
 		Type:       string(m.Type),
 		PGVersion:  m.PGVersion,
@@ -201,23 +204,59 @@ func summarizeManifest(ctx context.Context, m *backup.Manifest) (backupSummary, 
 		Timeline:   m.Timeline,
 		FileCount:  m.NumFiles(),
 	}
-	// Distinct-chunk accounting through a bounded-memory set: a very
-	// large backup has billions of distinct chunks.
-	seen := spill.NewHashSet(spill.Options{})
-	defer seen.Close()
-	if err := m.EachFile(ctx, func(f *backup.FileEntry) error {
-		s.LogicalBytes += f.Size
-		for _, c := range f.Chunks {
-			if seen.Add(c.Hash) {
-				s.UniqueChunkCount++
-				s.UniqueChunkBytes += c.Len
-			}
+}
+
+// listSpillMemEntries is the heap budget of each concurrent list
+// accumulator's dedup set (~19 MiB as a Go map); larger backups spill.
+const listSpillMemEntries = 1 << 18
+
+// chunkAccounting sums logical bytes and distinct-chunk metrics over a
+// manifest's file entries. The distinct set is bounded-memory: a very
+// large backup has billions of distinct chunks.
+type chunkAccounting struct {
+	seen             *spill.HashSet
+	logicalBytes     int64
+	uniqueChunkCount int
+	uniqueChunkBytes int64
+	spillErr         error
+}
+
+func newChunkAccounting(memEntries int) *chunkAccounting {
+	return &chunkAccounting{seen: spill.NewHashSet(spill.Options{MemEntries: memEntries})}
+}
+
+func (a *chunkAccounting) add(f *backup.FileEntry) error {
+	a.logicalBytes += f.Size
+	for _, c := range f.Chunks {
+		if a.seen.Add(c.Hash) {
+			a.uniqueChunkCount++
+			a.uniqueChunkBytes += c.Len
 		}
-		return nil
-	}); err != nil {
-		return s, err
 	}
-	return s, seen.Err()
+	return nil
+}
+
+// close releases the set, keeping its first spill error.
+func (a *chunkAccounting) close() {
+	if a.seen == nil {
+		return
+	}
+	a.spillErr = a.seen.Err()
+	_ = a.seen.Close()
+	a.seen = nil
+}
+
+func (a *chunkAccounting) err() error {
+	if a.seen != nil {
+		return a.seen.Err()
+	}
+	return a.spillErr
+}
+
+func (a *chunkAccounting) fill(s *backupSummary) {
+	s.LogicalBytes = a.logicalBytes
+	s.UniqueChunkCount = a.uniqueChunkCount
+	s.UniqueChunkBytes = a.uniqueChunkBytes
 }
 
 type listBody struct {
@@ -282,7 +321,7 @@ func (b listBody) WriteText(w io.Writer) error {
 	}
 	fmt.Fprintf(bw, "%s:\n", header)
 	tw := tabwriter.NewWriter(bw, 0, 4, 2, ' ', 0)
-	fmt.Fprintln(tw, "  BACKUP ID\tTYPE\tWHEN\tFILES\tSIZE\tDEDUP\tDURATION")
+	fmt.Fprintln(tw, "  BACKUP ID\tTYPE\tWHEN (UTC)\tFILES\tSIZE\tDEDUP\tDURATION")
 	for _, r := range b.Backups {
 		dedup := "-"
 		if r.UniqueChunkBytes > 0 && r.LogicalBytes > 0 {
@@ -293,7 +332,7 @@ func (b listBody) WriteText(w io.Writer) error {
 			typeCol = r.Type + " [DELETED]"
 		}
 		fmt.Fprintf(tw, "  %s\t%s\t%s\t%d\t%s\t%s\t%d ms\n",
-			r.BackupID, typeCol, r.StoppedAt.Format("2006-01-02 15:04"),
+			r.BackupID, typeCol, r.StoppedAt.UTC().Format("2006-01-02 15:04"),
 			r.FileCount, humanBytes(r.LogicalBytes), dedup, r.DurationMS)
 		// Tombstone metadata on a continuation line so the
 		// table stays narrow but the operator sees who/why/when.
@@ -303,7 +342,7 @@ func (b listBody) WriteText(w io.Writer) error {
 				tag = "policy?"
 			}
 			line := fmt.Sprintf("    └─ deleted %s (%s)",
-				r.DeletedAt.Format("2006-01-02 15:04 MST"), tag)
+				r.DeletedAt.UTC().Format("2006-01-02 15:04 MST"), tag)
 			if r.DeleteReason != "" {
 				line += ": " + r.DeleteReason
 			}

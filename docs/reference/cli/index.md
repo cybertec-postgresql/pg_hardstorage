@@ -67,7 +67,7 @@ whatever `--format` says.
 | [`pg_hardstorage audit verify-chain`](pg_hardstorage_audit_verify-chain.md) | Walk the audit log and assert hash-chain integrity |
 | [`pg_hardstorage backup`](pg_hardstorage_backup.md) | Take a backup of a deployment |
 | [`pg_hardstorage backup compare`](pg_hardstorage_backup_compare.md) | Diff two backups — file & chunk overlap, size delta, top-N changed files |
-| [`pg_hardstorage backup delete`](pg_hardstorage_backup_delete.md) | Soft-delete a specific backup (chunks reclaimed by next repo gc) |
+| [`pg_hardstorage backup delete`](pg_hardstorage_backup_delete.md) | Soft-delete one or more backups (chunks reclaimed by next repo gc) |
 | [`pg_hardstorage backup graph`](pg_hardstorage_backup_graph.md) | Backup-chain topology + per-node dedup analysis |
 | [`pg_hardstorage backup undelete`](pg_hardstorage_backup_undelete.md) | Resurrect one or more soft-deleted backups (removes tombstone marker) |
 | [`pg_hardstorage capacity`](pg_hardstorage_capacity.md) | Projected repository size, WAL volume, and pre-flight free-space checks |

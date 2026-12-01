@@ -402,7 +402,7 @@ func (b auditVerifyBundleBody) WriteText(w io.Writer) error {
 	m := b.Manifest
 	bw := &strings.Builder{}
 	fmt.Fprintf(bw, "✓ Bundle %s verified.\n", b.Path)
-	fmt.Fprintf(bw, "  Generated at: %s\n", m.GeneratedAt.Format(time.RFC3339))
+	fmt.Fprintf(bw, "  Generated at: %s\n", m.GeneratedAt.UTC().Format(time.RFC3339))
 	if m.Operator != "" {
 		fmt.Fprintf(bw, "  Operator:     %s\n", m.Operator)
 	}
@@ -431,7 +431,7 @@ func (b auditVerifyBundleBody) WriteText(w io.Writer) error {
 		fmt.Fprintf(bw, "  Anchors:      %d\n", m.AnchorCount)
 	}
 	fmt.Fprintf(bw, "  Window:       %s → %s\n",
-		m.Since.Format(time.RFC3339), m.Until.Format(time.RFC3339))
+		m.Since.UTC().Format(time.RFC3339), m.Until.UTC().Format(time.RFC3339))
 	if m.HeadHash != "" {
 		fmt.Fprintf(bw, "  Head hash:    %s (seq %d)\n", m.HeadHash, m.HeadSequence)
 	}

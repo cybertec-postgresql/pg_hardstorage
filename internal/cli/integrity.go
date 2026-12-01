@@ -454,8 +454,8 @@ func (b integrityRunBody) WriteText(w io.Writer) error {
 	if r.Note != "" {
 		fmt.Fprintf(bw, "  Note:        %s\n", r.Note)
 	}
-	fmt.Fprintf(bw, "  Started at:  %s\n", r.StartedAt.Format(time.RFC3339))
-	fmt.Fprintf(bw, "  Finished at: %s\n", r.FinishedAt.Format(time.RFC3339))
+	fmt.Fprintf(bw, "  Started at:  %s\n", r.StartedAt.UTC().Format(time.RFC3339))
+	fmt.Fprintf(bw, "  Finished at: %s\n", r.FinishedAt.UTC().Format(time.RFC3339))
 	if r.PublicKeyFingerprint != "" {
 		fmt.Fprintf(bw, "  Signed by:   %s\n", r.PublicKeyFingerprint)
 	}
@@ -539,7 +539,7 @@ func (b integrityListBody) WriteText(w io.Writer) error {
 		}
 		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%d\t%d%s\n",
 			e.ID, e.Status, e.Strategy,
-			e.StartedAt.Format(time.RFC3339),
+			e.StartedAt.UTC().Format(time.RFC3339),
 			e.ManifestsTotal, e.ChunksReferenced, issues)
 	}
 	_ = tw.Flush()

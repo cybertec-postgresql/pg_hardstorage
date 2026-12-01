@@ -134,8 +134,8 @@ func writeWindowsSummary(w io.Writer, r *recovery.WindowsReport) error {
 	fmt.Fprintf(bw, "recovery windows — %s/%s\n", r.URL, r.Deployment)
 	fmt.Fprintf(bw, "  Windows: %d\n", r.Coverage.WindowCount)
 	if !r.Coverage.EarliestRecoverableTime.IsZero() {
-		fmt.Fprintf(bw, "  Earliest: %s\n", r.Coverage.EarliestRecoverableTime.Format(time.RFC3339))
-		fmt.Fprintf(bw, "  Latest:   %s\n", r.Coverage.LatestRecoverableTime.Format(time.RFC3339))
+		fmt.Fprintf(bw, "  Earliest: %s\n", r.Coverage.EarliestRecoverableTime.UTC().Format(time.RFC3339))
+		fmt.Fprintf(bw, "  Latest:   %s\n", r.Coverage.LatestRecoverableTime.UTC().Format(time.RFC3339))
 	}
 	if r.Coverage.WindowsWithGaps > 0 {
 		fmt.Fprintf(bw, "  ✗ Windows with WAL gaps: %d (total %d bytes)\n",
