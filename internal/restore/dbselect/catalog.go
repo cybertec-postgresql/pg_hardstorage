@@ -45,14 +45,14 @@ const relmapMagic = 0x592717
 // not relied on.
 func ParseRelMap(b []byte) (map[uint32]uint32, error) {
 	if len(b) < 8 {
-		return nil, fmt.Errorf("pg_filenode.map: %d bytes, too short", len(b))
+		return nil, fmt.Errorf("relation map global/pg_filenode.map: %d bytes, too short", len(b))
 	}
 	if magic := binary.LittleEndian.Uint32(b[0:4]); magic != relmapMagic {
-		return nil, fmt.Errorf("pg_filenode.map: bad magic %#x (want %#x; big-endian or not a relmap file?)", magic, relmapMagic)
+		return nil, fmt.Errorf("relation map global/pg_filenode.map: bad magic %#x (want %#x; big-endian or not a relmap file?)", magic, relmapMagic)
 	}
 	n := binary.LittleEndian.Uint32(b[4:8])
 	if n > 1024 || 8+int(n)*8 > len(b) {
-		return nil, fmt.Errorf("pg_filenode.map: num_mappings=%d does not fit in %d bytes", n, len(b))
+		return nil, fmt.Errorf("relation map global/pg_filenode.map: num_mappings=%d does not fit in %d bytes", n, len(b))
 	}
 	out := make(map[uint32]uint32, n)
 	for i := 0; i < int(n); i++ {
