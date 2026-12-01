@@ -71,6 +71,21 @@ before relying on a number.
 
 Disk grows with `N` as well (see the next section), so size `$TMPDIR` first.
 
+### Running under a memory limit
+
+Under a cgroup memory limit (a container `--memory`, a Kubernetes
+`resources.limits.memory`, a systemd `MemoryMax=`), `pg_hardstorage` sets
+Go's soft memory limit to 75 % of the tightest limit on its cgroup path at
+startup. The garbage collector then works harder as the heap nears that
+mark instead of letting it grow to twice the live set, which is what got
+small containers OOM-killed. Set `GOMEMLIMIT` yourself to choose a
+different value (for example `GOMEMLIMIT=200MiB`), or `GOMEMLIMIT=off` to
+disable it; an explicit value always wins.
+
+The soft limit cannot shrink the working set itself: the terms in the table
+above still have to fit. A limit far below what a command needs makes the
+collector run continuously and the command slow, then fail.
+
 ## Garbage collection at scale
 
 `repo gc` (dry-run or `--apply`) marks every referenced chunk into a
