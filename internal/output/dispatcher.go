@@ -75,8 +75,11 @@ type Dispatcher struct {
 	// stdout; see SingleDocumentRenderer and EventsToStderr.
 	eventOut      io.Writer
 	eventsAsLines bool
-	mu            sync.Mutex
-	closed        bool // set under mu by Close; gates further fan-out
+	// quiet stops notice/info/debug Events from being rendered locally
+	// (--quiet); see SetQuiet.
+	quiet  bool
+	mu     sync.Mutex
+	closed bool // set under mu by Close; gates further fan-out
 
 	// DrainTimeout bounds Close's wait for sink queues to drain. Zero
 	// means DefaultSinkDrainTimeout.
@@ -132,6 +135,17 @@ func (d *Dispatcher) EventsToStderr() {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	d.eventOut, d.eventsAsLines = d.err, true
+}
+
+// SetQuiet makes the dispatcher render only Events of severity warning
+// or worse (--quiet): progress and informational events are not
+// printed, while warnings, errors and the command's Result still are.
+// Sinks (audit, notifications) still receive every event; quiet is
+// about the terminal, not about what is recorded.
+func (d *Dispatcher) SetQuiet(quiet bool) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.quiet = quiet
 }
 
 // AddSink registers a Sink. The same Sink instance can be registered
@@ -219,9 +233,12 @@ func (d *Dispatcher) Event(ctx context.Context, e *Event) error {
 		return nil
 	}
 	var renderErr error
-	if d.eventsAsLines {
+	switch {
+	case d.quiet && e.Severity > SeverityWarning:
+		// --quiet: not rendered; sinks below still get it.
+	case d.eventsAsLines:
 		renderErr = writeEventLine(d.eventOut, e)
-	} else {
+	default:
 		renderErr = d.renderer.RenderEvent(d.eventOut, e)
 	}
 	if len(d.sinks) == 0 {

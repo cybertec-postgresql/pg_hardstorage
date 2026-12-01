@@ -87,7 +87,7 @@ steps:
   # 2. First restore: populates $ARTEFACT_DIR/preflight_target.
   #    Drives the chain-restore code path (incremental leaf →
   #    pg_combinebackup → flatten) which is what we want to
-  #    test the preflight against.  --verify-restore=off
+  #    test the preflight against.  --start-check=off
   #    matches the testkit's standard pattern for not coupling
   #    success to host pg_ctl.
   - cli_run:
@@ -99,7 +99,7 @@ steps:
         - "$ARTEFACT_DIR/preflight_target"
         - "--repo"
         - "$REPO"
-        - "--verify-restore"
+        - "--start-check"
         - "off"
       expect_exit: 0
 
@@ -123,7 +123,7 @@ steps:
         - "$ARTEFACT_DIR/preflight_target"
         - "--repo"
         - "$REPO"
-        - "--verify-restore"
+        - "--start-check"
         - "off"
       expect_exit: 4
       expect_stderr_contains: "preflight.target_pg_datadir"
@@ -146,7 +146,7 @@ steps:
         - "$ARTEFACT_DIR/preflight_target"
         - "--repo"
         - "$REPO"
-        - "--verify-restore"
+        - "--start-check"
         - "off"
         - "--force"
       expect_exit: 4
@@ -165,7 +165,7 @@ steps:
         - "$ARTEFACT_DIR/preflight_target_fresh"
         - "--repo"
         - "$REPO"
-        - "--verify-restore"
+        - "--start-check"
         - "off"
       expect_exit: 0
 

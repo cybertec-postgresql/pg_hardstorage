@@ -1,10 +1,8 @@
 package cli
 
-// The --remove-target / --remove-targets pair: singular on the
-// one-session commands, plural on the reap-everything command — honest
-// names individually, a usage error at 3am for anyone scripting both.
-// Both spellings must work on all three commands, while --help keeps
-// each command's own name.
+// --remove-target is declared on all three commands; the plural
+// --remove-targets, which `timetravel cleanup` used to declare, must
+// keep working on every one of them.
 
 import (
 	"testing"
@@ -20,11 +18,16 @@ func TestRemoveTargetSpellings_Interchangeable(t *testing.T) {
 	}{
 		{func() interface{ ParseFlags([]string) error } { return newStandbyDestroyCmd() }, "remove-target", "--remove-targets"},
 		{func() interface{ ParseFlags([]string) error } { return newTimeTravelDestroyCmd() }, "remove-target", "--remove-targets"},
-		{func() interface{ ParseFlags([]string) error } { return newTimeTravelCleanupCmd() }, "remove-targets", "--remove-target"},
+		{func() interface{ ParseFlags([]string) error } { return newTimeTravelCleanupCmd() }, "remove-target", "--remove-targets"},
 	} {
 		c := tc.build()
 		if err := c.ParseFlags([]string{tc.other}); err != nil {
 			t.Errorf("%T: the sibling spelling %s was rejected: %v", c, tc.other, err)
+		}
+		if cc, ok := c.(*cobra.Command); ok {
+			if f := cc.Flags().Lookup(tc.declared); f == nil || f.Value.String() != "true" {
+				t.Errorf("%s: %s did not set --%s", cc.Name(), tc.other, tc.declared)
+			}
 		}
 	}
 }

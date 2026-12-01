@@ -2800,7 +2800,7 @@ func totalChunkCountForManifest(m *backup.Manifest) int {
 // that advice sends the operator the wrong way.
 func postverifySkipHint(reason string) string {
 	if strings.Contains(reason, "preloads") {
-		return "the restored data is fine; install the named extension on this host, or pass --verify-restore=off to silence"
+		return "the restored data is fine; install the named extension on this host, or pass --start-check=off to silence"
 	}
-	return "install postgresql-client/server on the runner host or pass --verify-restore=off to silence"
+	return "install postgresql-client/server on the runner host or pass --start-check=off to silence"
 }

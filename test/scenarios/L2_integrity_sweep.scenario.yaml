@@ -51,7 +51,7 @@ steps:
         - "$REPO"
         - "--deployment"
         - "$DEPLOYMENT"
-        - "--percent"
+        - "--sample-percent"
         - "100"
         - "--skip-sign"
         - "--note"

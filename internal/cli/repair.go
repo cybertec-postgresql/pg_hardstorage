@@ -982,7 +982,7 @@ func newRepairScrubCmd() *cobra.Command {
 		Short:        "Verify chunk integrity (SHA-256 round-trip) across the repo",
 		Args:         cobra.NoArgs,
 		SilenceUsage: true,
-		Long: `repair scrub samples N chunks (default 1000; 0 means every
+		Long: `repair scrub samples --sample-count chunks (default 1000; 0 means every
 referenced chunk), re-hashes each one, and reports mismatches.
 Mismatches are the "your storage backend has corrupted bytes"
 signal — exit code flips to ExitVerifyFailed so monitoring routes
@@ -1006,8 +1006,9 @@ NotAtReplica and the run continues with the next mismatch. Omit
 	c.Flags().StringVar(&repoURL, "repo", "",
 		"repository URL — must already exist (required)")
 	_ = c.MarkFlagRequired("repo")
-	c.Flags().IntVar(&limit, "limit", 1000,
-		"sample size; 0 = full scrub (every chunk)")
+	c.Flags().IntVar(&limit, "sample-count", 1000,
+		"number of chunks to sample; 0 = full scrub (every chunk)")
+	deprecatedFlagAlias(c.Flags(), "sample-count", "limit")
 	c.Flags().BoolVar(&heal, "heal", false,
 		"refetch mismatched chunks from --replica and rewrite them locally")
 	c.Flags().StringVar(&replicaURL, "replica", "",
@@ -1019,7 +1020,7 @@ func runRepairScrub(cmd *cobra.Command, repoURL string, limit int, heal bool, re
 	d := DispatcherFrom(cmd)
 	if limit < 0 {
 		return output.NewError("usage.bad_flag",
-			"repair scrub: --limit must be >= 0").Wrap(output.ErrUsage)
+			"repair scrub: --sample-count must be >= 0").Wrap(output.ErrUsage)
 	}
 	if heal && replicaURL == "" {
 		return output.NewError("usage.missing_flag",

@@ -1428,7 +1428,7 @@ func runRestore(ctx context.Context, st scenario.Step, idx int, state *runState,
 		// scenario's pg_version exactly.  Disabling the
 		// agent-side postverify here keeps the testkit
 		// host-PG-free without losing the smoke gate.
-		"--verify-restore", "off",
+		"--start-check", "off",
 	}
 	// PITR — runner mirrors the CLI's flag names so a scenario can
 	// drop in any of the documented PITR knobs without a separate

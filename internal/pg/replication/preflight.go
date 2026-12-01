@@ -275,13 +275,13 @@ func PreflightWithOptions(ctx context.Context, c *pg.Conn, o PreflightOptions) (
 	// stream errors out (and with auto-reconnect, loops forever).
 	// Issue #12 documents the exact failure mode.  Surface as a
 	// warning so operators know to pair the setting with
-	// `--no-inactivity-timeout` on the streamer.
+	// `--inactivity-timeout off` on the streamer.
 	if v, err := readIntSetting(ctx, c, "wal_sender_timeout"); err == nil && v == 0 {
 		res.Findings = append(res.Findings, PreflightFinding{
 			Severity:   PreflightWarning,
 			Code:       "wal_sender_timeout.zero",
 			Message:    "wal_sender_timeout = 0 disables PG's primary keepalives; the streamer's default inactivity watchdog will fire after 5 minutes of idle WAL and reconnect in a loop",
-			Suggestion: "either set wal_sender_timeout to a non-zero value (the PG default of 60s is a sane choice), OR pass --no-inactivity-timeout to the streamer to disable the client-side watchdog",
+			Suggestion: "either set wal_sender_timeout to a non-zero value (the PG default of 60s is a sane choice), OR pass --inactivity-timeout off to the streamer to disable the client-side watchdog",
 			Observed:   "0",
 		})
 	}

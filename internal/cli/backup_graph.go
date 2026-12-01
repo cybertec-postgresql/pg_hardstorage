@@ -62,7 +62,7 @@ Output formats:
                       output and pipe-to-grep workflows).
 
 Flags:
-  --include-tombstoned  include soft-deleted manifests in the
+  --include-deleted     include soft-deleted manifests in the
                         graph (marked with "tombstoned").
                         Default: live view only.
   --no-analysis         skip the chunk-overlap pass. Useful on
@@ -85,8 +85,9 @@ Read-only; safe at any cadence.`,
 	_ = c.MarkFlagRequired("repo")
 	c.Flags().StringVar(&format, "format", "json",
 		"output format: json | markdown | dot | tree")
-	c.Flags().BoolVar(&includeTombstoned, "include-tombstoned", false,
-		"include soft-deleted manifests in the graph")
+	c.Flags().BoolVar(&includeTombstoned, "include-deleted", false,
+		"include soft-deleted (tombstoned) manifests in the graph")
+	deprecatedFlagAlias(c.Flags(), "include-deleted", "include-tombstoned")
 	c.Flags().BoolVar(&skipAnalysis, "no-analysis", false,
 		"skip the chunk-overlap analysis pass (faster, less memory)")
 	return c

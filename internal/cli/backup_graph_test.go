@@ -360,7 +360,7 @@ func TestBackupGraph_NoAnalysis(t *testing.T) {
 	}
 }
 
-// TestBackupGraph_IncludeTombstoned: --include-tombstoned surfaces
+// TestBackupGraph_IncludeTombstoned: --include-deleted surfaces
 // soft-deleted manifests.
 func TestBackupGraph_IncludeTombstoned(t *testing.T) {
 	w := newReadWorld(t)
@@ -390,13 +390,13 @@ func TestBackupGraph_IncludeTombstoned(t *testing.T) {
 
 	// With opt-in.
 	stdout, _, exit = runCLI(t, "backup", "graph", "db1",
-		"--repo", w.repoURL, "--include-tombstoned", "-o", "json")
+		"--repo", w.repoURL, "--include-deleted", "-o", "json")
 	if exit != int(output.ExitOK) {
 		t.Fatalf("exit = %d", exit)
 	}
 	bodyOf(t, stdout, &view)
 	if view.TotalNodes != 2 {
-		t.Errorf("include-tombstoned TotalNodes = %d, want 2", view.TotalNodes)
+		t.Errorf("include-deleted TotalNodes = %d, want 2", view.TotalNodes)
 	}
 }
 
@@ -419,12 +419,15 @@ func TestBackupGraph_HelpDiscoverable(t *testing.T) {
 	stdout, _, _ := runCLI(t, "backup", "graph", "--help")
 	for _, want := range []string{
 		"--format",
-		"--include-tombstoned",
+		"--include-deleted",
 		"--no-analysis",
 	} {
 		if !strings.Contains(stdout, want) {
 			t.Errorf("backup graph --help missing %q:\n%s", want, stdout)
 		}
+	}
+	if strings.Contains(stdout, "--include-tombstoned") {
+		t.Errorf("backup graph --help still shows the deprecated --include-tombstoned")
 	}
 	stdout, _, _ = runCLI(t, "backup", "--help")
 	if !strings.Contains(stdout, "graph") {

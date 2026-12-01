@@ -241,7 +241,7 @@ func TestIntegration_KEKRef_RestoreOnDifferentHost(t *testing.T) {
 
 	target := filepath.Join(t.TempDir(), "restored")
 	out, stderr, exit = runCmd(t, "restore", "db1", backupID,
-		"--target", target, "--verify", "skip", "--verify-restore", "off",
+		"--target", target, "--verify", "skip", "--start-check", "off",
 		"--output", "json")
 	if exit != 0 {
 		t.Fatalf("restore on a fresh host exit=%d — a backup whose KEK is fully "+
@@ -380,7 +380,7 @@ func TestIntegration_KEKRef_MultiRefRepo(t *testing.T) {
 	target := filepath.Join(t.TempDir(), "restored-other-ref")
 	if out, stderr, exit := runCmd(t, "restore", "db1", other.id,
 		"--repo", other.repoURL, "--target", target,
-		"--verify", "skip", "--verify-restore", "off", "--output", "json"); exit != 0 {
+		"--verify", "skip", "--start-check", "off", "--output", "json"); exit != 0 {
 		t.Fatalf("restore of a manifest under %s exit=%d\n%s\n%s",
 			other.ref, exit, out, stderr)
 	}

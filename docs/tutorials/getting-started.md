@@ -267,7 +267,7 @@ The restore writes a managed `recovery.signal` and a managed block in
 recovery proceeds.
 
 A `pg_verifybackup` check runs against the data dir before the restore
-declares success. Skip it with `--verify=skip` only if you know what
+declares success. Skip it with `--verify=off` only if you know what
 you are doing — exit 9 means the verifier said no.
 
 ---

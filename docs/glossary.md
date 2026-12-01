@@ -739,9 +739,10 @@ flag — see [TDE awareness](explanation/tde-awareness.md).
 
 #### TUI
 
-The terminal user interface — `pg_hardstorage ui` (and the
-LLM chat surface) — that renders fleet view, progress
-bars, and chat conversations directly in the terminal.
+The terminal surfaces: the text output of commands such as
+`pg_hardstorage status` (the state of every deployment) and the
+interactive LLM chat (`pg_hardstorage llm chat`). There is no separate
+`ui` command.
 
 #### Verifier
 

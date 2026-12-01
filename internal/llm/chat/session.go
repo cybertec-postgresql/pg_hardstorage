@@ -1317,7 +1317,7 @@ const flagCheatsheetAddendum = "## Flag inventory cheatsheet\n\n" +
 	"recommending one of these commands, use ONLY the flags shown\n" +
 	"here.  For anything else, call `read_command_help`.\n\n" +
 	"- `repair scrub` — `--repo` (required), `--heal`, `--replica`\n" +
-	"  (required when `--heal`), `--limit`.  No `--recover`, no\n" +
+	"  (required when `--heal`), `--sample-count`.  No `--recover`, no\n" +
 	"  `--verbose`, no `--show-affected-backups`, no `--list-flagged`.\n" +
 	"  Recovery from a bit-rot mismatch is `repair scrub --heal\n" +
 	"  --replica <url>` — pg_hardstorage heals by re-fetching from\n" +
@@ -1340,8 +1340,8 @@ const flagCheatsheetAddendum = "## Flag inventory cheatsheet\n\n" +
 	"  (required; the tenant containing the subject's data),\n" +
 	"  `--article` (GDPR article ENUM, not a table name — values:\n" +
 	"  `art_15_access`, `art_17_erasure`, `other`, default\n" +
-	"  `art_17_erasure`), `--window-from` (RFC3339 timestamp),\n" +
-	"  `--window-to` (RFC3339 timestamp), `--note`, `--deployment`,\n" +
+	"  `art_17_erasure`), `--since` / `--until` (RFC3339, a date\n" +
+	"  like 2024-01-01, or a duration like 30d), `--note`, `--deployment`,\n" +
 	"  `--skip-sign`.  Always include `--repo` — the command refuses\n" +
 	"  without it.  There is NO `--table` flag — dsa locate searches\n" +
 	"  every backup's manifest; the manifest itself indexes tables.\n" +
@@ -1357,7 +1357,7 @@ const flagCheatsheetAddendum = "## Flag inventory cheatsheet\n\n" +
 	"         as the audit-chain proof of the compliance posture\n" +
 	"         (every dsa.* event is hash-chained).\n" +
 	"- `partial inspect` / `partial restore` — `--repo` (required),\n" +
-	"  `--backup` (NOT `--backup-id`), `--tables` (plural, comma-\n" +
+	"  `--backup-id` (a backup ID or `latest`), `--tables` (plural, comma-\n" +
 	"  separated, qualified e.g. `public.users,public.events`),\n" +
 	"  `--target` (restore only), `--pg-connection` or\n" +
 	"  `--relfilenode-map`, `--force`.  Partial restore is\n" +
@@ -1370,7 +1370,7 @@ const flagCheatsheetAddendum = "## Flag inventory cheatsheet\n\n" +
 	"  explicitly so the operator picks the right tool.\n" +
 	"- `wal stream` — `--repo`, `--pg-connection`, `--slot`,\n" +
 	"  `--start-lsn`, `--no-reconnect`, `--no-slot`,\n" +
-	"  `--no-inactivity-timeout`, `--skip-preflight`, `--once`,\n" +
+	"  `--inactivity-timeout off`, `--skip-preflight`, `--once`,\n" +
 	"  `--status-interval`, `--inactivity-timeout`,\n" +
 	"  `--max-reconnect-backoff`.  No `--reset-slot` — recreate a\n" +
 	"  missing slot via `wal repair` (alias of `repair slot`).\n" +
@@ -1495,7 +1495,7 @@ const flagCheatsheetAddendum = "## Flag inventory cheatsheet\n\n" +
 	"  `--repo <url>`.  The repo flag is mandatory because `show`\n" +
 	"  works without a deployment context.  Optional\n" +
 	"  `--include-deleted` surfaces tombstoned manifests.\n" +
-	"- `partial inspect` — `--repo`, `--backup` (NOT `--deployment`\n" +
+	"- `partial inspect` — `--repo`, `--backup-id` (NOT `--deployment`\n" +
 	"  — partial-restore commands operate on a backup, not a\n" +
 	"  deployment), `--tables`, optional `--pg-connection`.  No\n" +
 	"  `--deployment` flag here.\n\n" +
@@ -1610,7 +1610,7 @@ const fewShotAddendum = "## Example answers (shape only — not literal facts)\n
 	"  --subject-id 8c2d \\\n" +
 	"  --tenant acme-prod \\\n" +
 	"  --article art_17_erasure \\\n" +
-	"  --window-from 2024-01-01\n" +
+	"  --since 2024-01-01\n" +
 	"```\n\n" +
 	"`--repo` is required; the command refuses without it.\n" +
 	"`--article` is the GDPR-article enum, not a table name.\n" +

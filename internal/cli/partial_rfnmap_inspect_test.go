@@ -34,7 +34,7 @@ func TestPartialRestore_RelfilenodeMapAcceptsInspectOutput(t *testing.T) {
 			}
 			target := filepath.Join(t.TempDir(), "extract")
 			stdout, stderr, exit := runCLI(t, "partial", "restore", "db1",
-				"--repo", w.repoURL, "--backup", "db1.full.ins", "--tables", "public.users",
+				"--repo", w.repoURL, "--backup-id", "db1.full.ins", "--tables", "public.users",
 				"--target", target, "--relfilenode-map", mapPath, "-o", "json")
 			if exit != int(output.ExitOK) {
 				t.Fatalf("exit=%d\n%s\n%s", exit, stdout, stderr)

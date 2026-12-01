@@ -72,10 +72,10 @@ read-bandwidth this costs; on object stores it's a real bill.
 The same scrub semantics, more output:
 
 ```bash
-pg_hardstorage repair scrub --repo file:///srv/pg_hardstorage/repo --limit 1000
+pg_hardstorage repair scrub --repo file:///srv/pg_hardstorage/repo --sample-count 1000
 ```
 
-`--limit 0` means full scrub. The findings include the
+`--sample-count 0` means full scrub. The findings include the
 backup IDs that reference each mismatched chunk — useful when
 you want to know which backups are at risk before deciding
 how to remediate.

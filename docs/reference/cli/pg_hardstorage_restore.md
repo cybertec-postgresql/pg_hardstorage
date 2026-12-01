@@ -27,7 +27,7 @@ Refuses to write into a non-empty target unless --force is passed.
 Use --preview to inspect what a real restore would do without
 touching disk. Use --verify=auto|skip|require to control the post-
 restore pg_verifybackup gate; it runs on the directory exactly as
-restored, before the --verify-restore boot test. The boot test starts
+restored, before the --start-check boot test. The boot test starts
 PostgreSQL in the target with a private socket, log and trust-only
 pg_hba (the restored pg_hba.conf is not consulted) and puts back
 postgresql.auto.conf afterwards; what remains is what a first start
@@ -74,6 +74,7 @@ pg_hardstorage restore <deployment> <backup-id|latest> [flags]
       --require-threshold-attestation pg_hardstorage threshold attest sign backup_manifest <backup-id>   refuse to restore unless a k-of-n threshold attestation under this roster ID is present and pins this manifest's body hash; pairs with pg_hardstorage threshold attest sign backup_manifest <backup-id>
       --reset-chain-staging                                                                              wipe the chain-staging directory before starting (force a fresh materialise even if a previous attempt's links are present)
       --skip-gap-check                                                                                   bypass the WAL pre-flights: known WAL gaps, missing timeline history, and a backup whose WAL exists nowhere (operator override; the override is audit-logged)
+      --start-check string                                                                               post-restore cluster-start smoke test: auto|off|required|dump (catches empty-dirs / permissions / startup failures that pg_verifybackup cannot) (default "auto")
       --tablespace-mapping stringArray                                                                   redirect a tablespace from OLDDIR to NEWDIR (repeatable; both paths must be absolute). Plain restores rewrite the manifest's tablespace_map; chain restores pass through to pg_combinebackup. Example: --tablespace-mapping=/mnt/ssd/ts_fast=/var/lib/pg/ts_fast
       --tablespace-mapping-all string                                                                    redirect EVERY non-default tablespace under one absolute parent directory: tablespace <oid> is restored to <dir>/<oid> (pgBackRest's --tablespace-map-all). Covers tablespaces added after the command was scripted; an explicit --tablespace-mapping for a tablespace wins. Example: --tablespace-mapping-all=/restore/tablespaces
       --target string                                                                                    directory where the data dir will be materialised (required)
@@ -84,25 +85,20 @@ pg_hardstorage restore <deployment> <backup-id|latest> [flags]
       --to-lsn string                                                                                    recover up to this LSN (e.g. 0/3000028)
       --to-name string                                                                                   recover up to this PostgreSQL named restore point
       --to-timeline string                                                                               target timeline: 'latest' or an explicit TLI number (default "latest")
-      --verify string                                                                                    post-restore pg_verifybackup gate: auto|skip|require (default "auto")
-      --verify-restore string                                                                            post-restore CLUSTER-START smoke test: off|auto|required|dump (catches issue-#7-class empty-dirs / permissions / startup failures that pg_verifybackup cannot) (default "auto")
+      --verify string                                                                                    post-restore pg_verifybackup check of the restored files: auto|off|required (default "auto")
 ```
 
 ### Options inherited from parent commands
 
 ```
-      --airgapped airgapped: strict                                                       refuse outbound endpoints (LLM providers, sinks, OTLP collectors) outside loopback / RFC1918 / explicit airgap.allowlist. Also enabled by PG_HARDSTORAGE_AIRGAPPED=1 or airgapped: strict in the config file.
-  -c, --config string                                                                     path to config file (default: XDG/FHS lookup)
-      --cpu-profile go tool pprof <path>                                                  write a pprof CPU profile to this path for the duration of the command (go tool pprof <path> to analyse). Off when empty.
-      --mem-profile string                                                                write a pprof heap profile to this path at command exit. Off when empty.
-      --no-color                                                                          disable ANSI color in text output
-      --on-error-llm                                                                      on a structured-error failure, drop into the matching LLM helper skill (auto_on_error trigger). Also enabled by PG_HARDSTORAGE_ON_ERROR_LLM=1.
-      --otel-endpoint string                                                              OpenTelemetry OTLP/HTTP endpoint (e.g. http://otel-collector:4318); empty disables tracing
-      --otel-stdout                                                                       also export OpenTelemetry traces to stderr (useful for dev)
-  -o, --output string                                                                     output format: text|json|ndjson|yaml|template|csv|markdown|html|tap|junit|pdf (default: text on TTY, json off-TTY)
-      --profile-port go tool pprof http://127.0.0.1:6060/debug/pprof/profile?seconds=30   if non-zero, expose net/http/pprof on 127.0.0.1:<port> for live profiling of long-running commands (e.g. go tool pprof http://127.0.0.1:6060/debug/pprof/profile?seconds=30). Off when zero.
-  -q, --quiet                                                                             suppress non-essential output
-      --template string                                                                   Go text/template applied when --output template (or implied if --template is set without --output)
+      --airgapped airgapped: strict   refuse outbound endpoints (LLM providers, sinks, OTLP collectors) outside loopback / RFC1918 / explicit airgap.allowlist. Also enabled by PG_HARDSTORAGE_AIRGAPPED=1 or airgapped: strict in the config file.
+  -c, --config string                 path to config file (default: XDG/FHS lookup)
+      --no-color                      disable ANSI color in text output
+      --on-error-llm                  on a structured-error failure, drop into the matching LLM helper skill (auto_on_error trigger). Also enabled by PG_HARDSTORAGE_ON_ERROR_LLM=1.
+      --otel-endpoint string          OpenTelemetry OTLP/HTTP endpoint (e.g. http://otel-collector:4318); empty disables tracing
+  -o, --output string                 output format: text|json|ndjson|yaml|template|csv|markdown|html|tap|junit|pdf (default: text on TTY, json off-TTY)
+  -q, --quiet                         print only warnings, errors and the result: progress and informational events are not shown (sinks and the audit log still get them)
+      --template string               Go text/template applied when --output template (or implied if --template is set without --output)
 ```
 
 ### SEE ALSO

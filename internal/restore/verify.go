@@ -41,7 +41,7 @@ func ParseVerifyMode(s string) (VerifyMode, error) {
 		return VerifyRequire, nil
 	}
 	return "", output.NewError("usage.bad_verify_mode",
-		fmt.Sprintf("verify: unknown mode %q (auto|skip|require)", s)).Wrap(output.ErrUsage)
+		fmt.Sprintf("verify: unknown mode %q (auto|off|required)", s)).Wrap(output.ErrUsage)
 }
 
 // VerifyResult is the structured outcome of a verification attempt.

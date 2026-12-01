@@ -104,8 +104,9 @@ cut over.`,
 	c.Flags().StringVar(&deployment, "deployment", "",
 		"source deployment name (required)")
 	_ = c.MarkFlagRequired("deployment")
-	c.Flags().StringVar(&backupID, "backup", "latest",
+	c.Flags().StringVar(&backupID, "backup-id", "latest",
 		"backup ID, or `latest` for the most recent committed backup")
+	deprecatedFlagAlias(c.Flags(), "backup-id", "backup")
 	c.Flags().StringVar(&target, "target", "",
 		"target data directory — must be empty unless --force (required)")
 	_ = c.MarkFlagRequired("target")

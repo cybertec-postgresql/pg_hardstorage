@@ -240,32 +240,24 @@ func newTimeTravelCleanupCmd() *cobra.Command {
 			}))
 		},
 	}
-	c.Flags().BoolVar(&removeTargets, "remove-targets", false,
+	c.Flags().BoolVar(&removeTargets, "remove-target", false,
 		"also rm -rf each reaped session's data dir")
 	acceptRemoveTargetSpellings(c)
 	return c
 }
 
-// acceptRemoveTargetSpellings makes --remove-target and
-// --remove-targets interchangeable on c.
+// acceptRemoveTargetSpellings makes --remove-targets an alias of
+// --remove-target on c.
 //
-// `standby destroy` and `timetravel destroy` named the flag in the
-// singular (one session, one data dir); `timetravel cleanup` in the
-// plural (it reaps every expired session). Both names are honest for
-// their own command — but an operator scripting the destroy alongside
-// the cleanup has no reason to remember which is which, and the
-// failure is a usage error at 3am. Cobra's flag normalization maps
-// whichever spelling the user typed onto the one the command
-// declares, so both work everywhere and --help still shows each
-// command's semantically-honest name.
+// `timetravel cleanup` used to name the flag in the plural, while
+// `standby destroy` and `timetravel destroy` used the singular; every
+// command now declares --remove-target. The plural keeps working
+// through flag normalization, so scripts written against the old
+// cleanup spelling, or mixing the two, still parse.
 func acceptRemoveTargetSpellings(c *cobra.Command) {
-	declared := "remove-target"
-	if c.Flags().Lookup("remove-targets") != nil {
-		declared = "remove-targets"
-	}
 	c.Flags().SetNormalizeFunc(func(f *pflag.FlagSet, name string) pflag.NormalizedName {
-		if name == "remove-target" || name == "remove-targets" {
-			return pflag.NormalizedName(declared)
+		if name == "remove-targets" {
+			return "remove-target"
 		}
 		return pflag.NormalizedName(name)
 	})

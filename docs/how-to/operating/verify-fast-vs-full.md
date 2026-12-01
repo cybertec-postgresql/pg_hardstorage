@@ -22,7 +22,7 @@ tags:
 | Mode | Reads | Decrypts | Restores | pg_verifybackup | Typical use |
 | --- | --- | --- | --- | --- | --- |
 | Fast (default) | every chunk | yes | no | no | Hourly / daily cron |
-| Sampled (`--sample N`) | first N chunks in hash-sorted order | yes | no | no | Spot-check a cold archive |
+| Sampled (`--sample-count N`) | first N chunks in hash-sorted order | yes | no | no | Spot-check a cold archive |
 | Existence-only (`--existence-only`) | metadata only (Stat) | no | no | no | Pre-flight before `backup undelete` |
 | Full (`--full`) | every chunk | yes | yes (sandbox) | yes | Quarterly / pre-DR drill |
 
@@ -55,7 +55,7 @@ the chunk loop runs.
 ## Sampled verify
 
 ```bash
-pg_hardstorage verify db1 <backup-id> --sample 1000
+pg_hardstorage verify db1 <backup-id> --sample-count 1000
 ```
 
 Caps the chunk count to the first N chunks in hash-sorted
@@ -64,7 +64,7 @@ and results are reproducible. Useful for cheap periodic sanity
 checks on cold archives where running the full verify weekly is
 overkill.
 
-`--sample 0` and omitting the flag both mean "full chunk
+`--sample-count 0` and omitting the flag both mean "full chunk
 list."
 
 ## Existence-only
@@ -112,8 +112,8 @@ post-restore by default — that integration is the canonical
 
 ```text
 --verify=auto      # default; runs pg_verifybackup if on $PATH
---verify=require   # error if pg_verifybackup is missing
---verify=skip      # skip; only after acknowledging exit 9 contract
+--verify=required  # error if pg_verifybackup is missing
+--verify=off       # skip; only after acknowledging exit 9 contract
 ```
 
 `pg_verifybackup` ships in PostgreSQL 13+; on older clusters
@@ -164,7 +164,7 @@ key changed and the manifest was never re-signed, or the
 manifest was modified after commit. Cross-check with the
 [audit chain](../../operations/operator-guide.md#8-audit-log).
 
-**`usage.no_pg_verifybackup`** — `--verify=require` set but
+**`usage.no_pg_verifybackup`** — `--verify=required` set but
 the binary's not on `$PATH`. Install
 `postgresql-client-<ver>` or upgrade to PG 13+.
 

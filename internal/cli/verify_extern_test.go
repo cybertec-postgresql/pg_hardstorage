@@ -189,7 +189,7 @@ func TestVerify_MissingChunk_ReportsVerifyFailed(t *testing.T) {
 }
 
 func TestVerify_Sample_LimitsWork(t *testing.T) {
-	// --sample 1 should attempt only 1 chunk even when the manifest
+	// --sample-count 1 should attempt only 1 chunk even when the manifest
 	// references several. The body's chunks_sampled reflects the cap.
 	w := newReadWorld(t)
 	cas := casdefault.New(w.sp)
@@ -234,7 +234,7 @@ func TestVerify_Sample_LimitsWork(t *testing.T) {
 	}
 
 	stdout, _, exit := runCLI(t, "verify", "db1", id,
-		"--repo", w.repoURL, "--sample", "1", "-o", "json")
+		"--repo", w.repoURL, "--sample-count", "1", "-o", "json")
 	if exit != int(output.ExitOK) {
 		t.Fatalf("exit = %d", exit)
 	}
@@ -248,7 +248,7 @@ func TestVerify_Sample_LimitsWork(t *testing.T) {
 		t.Errorf("ChunksUnique = %d, want 3", view.ChunksUnique)
 	}
 	if view.ChunksSampled != 1 {
-		t.Errorf("ChunksSampled = %d, want 1 (--sample limits work)", view.ChunksSampled)
+		t.Errorf("ChunksSampled = %d, want 1 (--sample-count limits work)", view.ChunksSampled)
 	}
 	if view.ChunksVerified != 1 {
 		t.Errorf("ChunksVerified = %d, want 1", view.ChunksVerified)

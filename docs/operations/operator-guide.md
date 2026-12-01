@@ -240,12 +240,12 @@ Two tiers:
 
 ```sh
 pg_hardstorage verify db1 latest --repo ...
-pg_hardstorage verify db1 <backup-id> --repo ... --sample 1000
+pg_hardstorage verify db1 <backup-id> --repo ... --sample-count 1000
 ```
 
 Validates the manifest's Ed25519 signature, then for each referenced
 chunk: read from CAS, decrypt with the resolved KEK, verify the
-plaintext SHA-256 against the manifest entry. `--sample N` caps the
+plaintext SHA-256 against the manifest entry. `--sample-count N` caps the
 chunk count for spot-checks. No PG, no restore, no WAL replay. Exit 9
 on mismatch. Chunks are read 16 at a time; `--fetch-concurrency` (1 to
 64) changes that, on `verify` and on `restore` alike.
@@ -258,11 +258,11 @@ sandbox verify to an agent instead of running Docker on your host, pass
 `--control-plane <url>` — it always implies `--full` semantics.
 
 In addition, the `pg_verifybackup` gate runs automatically after every
-`restore` — that is the integration test. Skip it with `--verify=skip`
+`restore` — that is the integration test. Skip it with `--verify=off`
 only after acknowledging that exit 9 is the contract.
 
 `--verify=auto` (default) runs `pg_verifybackup` if the binary is on
-`$PATH`. `--verify=require` returns `verify.missing_tool` (exit 9)
+`$PATH`. `--verify=required` returns `verify.missing_tool` (exit 9)
 when the binary is missing — the same exit code as a verification
 that ran and failed, so a cron gate keyed on 9 catches both.
 

@@ -42,14 +42,14 @@ func TestRestore_SkipGapCheckOverridesBackupWALMissingOnPlainRestore(t *testing.
 
 	// Without the flag: refused as a pre-flight.
 	_, errb, exit := runCLI(t, "restore", "db1", "b1", "--repo", w.repoURL,
-		"--target", filepath.Join(t.TempDir(), "r1"), "--verify", "skip", "--verify-restore", "off")
+		"--target", filepath.Join(t.TempDir(), "r1"), "--verify", "skip", "--start-check", "off")
 	if exit != int(output.ExitPreflight) || !strings.Contains(errb, "backup_wal_missing") {
 		t.Fatalf("without --skip-gap-check: exit=%d, want %d with backup_wal_missing\n%s", exit, output.ExitPreflight, errb)
 	}
 
 	// With it: the documented override works on a plain restore too.
 	if _, errb, exit := runCLI(t, "restore", "db1", "b1", "--repo", w.repoURL,
-		"--target", filepath.Join(t.TempDir(), "r2"), "--verify", "skip", "--verify-restore", "off",
+		"--target", filepath.Join(t.TempDir(), "r2"), "--verify", "skip", "--start-check", "off",
 		"--skip-gap-check"); exit != int(output.ExitOK) {
 		t.Fatalf("--skip-gap-check on a plain restore: exit=%d\n%s", exit, errb)
 	}

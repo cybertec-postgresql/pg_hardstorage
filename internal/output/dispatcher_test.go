@@ -292,3 +292,24 @@ func TestDispatcher_Close_WaitsForInFlightEmits(t *testing.T) {
 		t.Errorf("Close ran before Emit completed: closed=%v, last_emit=%v", closedAt, emitEnd)
 	}
 }
+
+// --quiet: notice/info events are not rendered, warnings and worse
+// are, and sinks still receive everything.
+func TestDispatcher_QuietRendersWarningsOnly(t *testing.T) {
+	rr := &recordingRenderer{}
+	var out bytes.Buffer
+	d := output.NewDispatcher(rr, &out, &out)
+	sink := newRecordingSink(4)
+	d.AddSink(sink)
+	d.SetQuiet(true)
+	for _, sev := range []output.Severity{output.SeverityInfo, output.SeverityNotice, output.SeverityWarning, output.SeverityError} {
+		_ = d.Event(context.Background(), output.NewEvent(sev, "t", "op-"+sev.String()))
+	}
+	_ = d.Close()
+	if got, want := out.String(), "op-warning\nop-error\n"; got != want {
+		t.Errorf("rendered %q, want %q", got, want)
+	}
+	if n := sink.count.Load(); n != 4 {
+		t.Errorf("sink got %d events, want all 4", n)
+	}
+}

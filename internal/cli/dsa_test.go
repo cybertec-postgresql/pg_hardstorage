@@ -144,7 +144,7 @@ func TestDSALocate_BadWindow(t *testing.T) {
 	_, errb, exit := runCLI(t, "dsa", "locate",
 		"--repo", w.repoURL,
 		"--subject-id", "u", "--tenant", "T",
-		"--window-from", "yesterday",
+		"--since", "yesterday",
 		"-o", "json")
 	if exit != int(output.ExitMisuse) {
 		t.Errorf("exit = %d, want ExitMisuse", exit)

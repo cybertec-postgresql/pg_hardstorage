@@ -13,7 +13,7 @@
 # Reference truth (verified against `pg_hardstorage repair scrub
 # --help` and `repair chunks --help` at 0bf… 2026-05-13):
 #
-#   repair scrub  : --heal --replica --limit --repo
+#   repair scrub  : --heal --replica --sample-count --repo
 #   repair chunks : --orphans --missing --apply --repo
 #
 # Real-recovery path: scrub finds mismatches → pair with a healthy

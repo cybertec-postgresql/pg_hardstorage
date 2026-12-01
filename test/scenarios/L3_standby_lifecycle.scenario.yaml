@@ -43,7 +43,7 @@ steps:
       expect_exit: 0
 
   # 2. Create a standby from the most-recent backup.  --target
-  # points at a clean dir under the artefact base; --backup
+  # points at a clean dir under the artefact base; --backup-id
   # defaults to "latest" which resolves to $LAST_BACKUP.
   - cli_run:
       args:
@@ -56,7 +56,7 @@ steps:
         - "$REPO"
         - "--target"
         - "$ARTEFACT_DIR/standby-1"
-        - "--backup"
+        - "--backup-id"
         - "latest"
       expect_exit: 0
       timeout: 180s

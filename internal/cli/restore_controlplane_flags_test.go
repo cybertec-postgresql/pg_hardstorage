@@ -71,7 +71,7 @@ func TestRestore_ControlPlane_PreviewRefused(t *testing.T) {
 func TestRestore_ControlPlane_UnsupportedFlagsRefused(t *testing.T) {
 	for name, extra := range map[string][]string{
 		"require-threshold-attestation": {"--require-threshold-attestation", "roster-1"},
-		"verify-restore":                {"--verify-restore", "required"},
+		"start-check":                   {"--start-check", "required"},
 		"kms-config":                    {"--kms-config", "region=eu-central-1"},
 		"chain-staging-root":            {"--chain-staging-root", "/var/tmp/stage"},
 		"reset-chain-staging":           {"--reset-chain-staging"},

@@ -101,15 +101,15 @@ const probeWaitDelay = 250 * time.Millisecond
 
 // ParseMode normalises an operator-supplied string into a
 // Mode constant.  Empty defaults to Auto.  Unknown values
-// fail loudly so a typo in --verify-restore doesn't
+// fail loudly so a typo in --start-check doesn't
 // silently downgrade to "off".
 func ParseMode(s string) (Mode, error) {
 	switch strings.ToLower(strings.TrimSpace(s)) {
 	case "", "auto":
 		return ModeAuto, nil
-	// "skip" is accepted as an alias so the two sibling restore gates
-	// (--verify skip|require, --verify-restore off|required) don't
-	// punish operators for guessing the other flag's vocabulary.
+	// "skip" / "require" are accepted so the two sibling restore gates
+	// (--verify and --start-check, both auto|off|required) also take the
+	// spellings --verify documented before 1.8.
 	case "off", "false", "no", "none", "skip":
 		return ModeOff, nil
 	case "required", "strict", "require", "yes":
@@ -117,7 +117,7 @@ func ParseMode(s string) (Mode, error) {
 	case "dump":
 		return ModeDump, nil
 	}
-	return "", fmt.Errorf("postverify: unknown mode %q (want off|auto|required|dump)", s)
+	return "", fmt.Errorf("postverify: unknown mode %q (want auto|off|required|dump)", s)
 }
 
 // Options drive a single Verify call.

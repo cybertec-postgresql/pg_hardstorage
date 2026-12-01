@@ -49,7 +49,7 @@ Refuses to write into a non-empty target unless --force is passed.
 Use --preview to inspect what a real restore would do without
 touching disk. Use --verify=auto|skip|require to control the post-
 restore pg_verifybackup gate; it runs on the directory exactly as
-restored, before the --verify-restore boot test. The boot test starts
+restored, before the --start-check boot test. The boot test starts
 PostgreSQL in the target with a private socket, log and trust-only
 pg_hba (the restored pg_hba.conf is not consulted) and puts back
 postgresql.auto.conf afterwards; what remains is what a first start
@@ -99,10 +99,11 @@ targets never combine with the requested one.`,
 	c.Flags().BoolVar(&opts.preview, "preview", false,
 		"plan the restore but do not write anything")
 	c.Flags().StringVar(&opts.verifyMode, "verify", "auto",
-		"post-restore pg_verifybackup gate: auto|skip|require")
-	c.Flags().StringVar(&opts.verifyRestoreMode, "verify-restore", "auto",
-		"post-restore CLUSTER-START smoke test: off|auto|required|dump (catches issue-#7-class "+
-			"empty-dirs / permissions / startup failures that pg_verifybackup cannot)")
+		"post-restore pg_verifybackup check of the restored files: auto|off|required")
+	c.Flags().StringVar(&opts.verifyRestoreMode, "start-check", "auto",
+		"post-restore cluster-start smoke test: auto|off|required|dump (catches empty-dirs / "+
+			"permissions / startup failures that pg_verifybackup cannot)")
+	deprecatedFlagAlias(c.Flags(), "start-check", "verify-restore")
 	c.Flags().StringVar(&opts.toTime, "to", "",
 		"recover up to this time (natural language or RFC3339)")
 	c.Flags().StringVar(&opts.toLSN, "to-lsn", "",

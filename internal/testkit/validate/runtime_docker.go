@@ -691,7 +691,7 @@ func (d *DockerCellRuntime) TakeBackup(ctx context.Context) (string, error) {
 	// The earlier all-combined dockerExec masked this for the
 	// happy path but failed every time a fault was active during
 	// the backup, falling back to a synthesised backup ID and
-	// breaking the verify-restore step.
+	// breaking the start-check step.
 	// `--stall-timeout 5m` so an IO-starved backup (host disk
 	// saturated by 4-slot soak parallelism) fails cleanly with
 	// backup.io_starved instead of wedging the orchestrator
@@ -862,7 +862,7 @@ func (d *DockerCellRuntime) VerifyRestore(ctx context.Context, backupID string) 
 	//   - L2: an in-process pg_verifybackup over the freshly-written,
 	//     PRISTINE restored files — hard-fails the restore on any
 	//     byte-level mismatch (see internal/restore/restore.go).
-	//   - L3 (--verify-restore required): a cluster-start smoke test
+	//   - L3 (--start-check required): a cluster-start smoke test
 	//     that boots PostgreSQL on the restored data dir.
 	//
 	// The testkit previously ran its own external `pg_verifybackup`
@@ -882,8 +882,8 @@ func (d *DockerCellRuntime) VerifyRestore(ctx context.Context, backupID string) 
 		d.AgentBinary, "restore", d.Deployment, backupID,
 		"--repo", d.RepoURL,
 		"--target", target,
-		"--verify", "skip",
-		"--verify-restore", "required")
+		"--verify", "off",
+		"--start-check", "required")
 	if err != nil {
 		// A fault may have stopped or restarted the cell between the
 		// gate above and this exec. Classified exactly as TakeBackup
@@ -1524,7 +1524,7 @@ func (d *DockerCellRuntime) exec(ctx context.Context) ExecFn {
 // (Regression history: when this used to be the only exec helper,
 // TakeBackup's json.Unmarshal silently failed on every backup
 // where any stderr noise was present, falling back to a
-// synthesised backup ID and breaking the verify-restore step.)
+// synthesised backup ID and breaking the start-check step.)
 func (d *DockerCellRuntime) dockerExec(ctx context.Context, argv ...string) ([]byte, error) {
 	stdout, stderr, err := d.dockerExecCapture(ctx, argv...)
 	combined := make([]byte, 0, len(stdout)+len(stderr))

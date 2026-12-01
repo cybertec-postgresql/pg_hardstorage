@@ -39,7 +39,7 @@ import (
 //
 //	pg_hardstorage partial dump db1 \
 //	    --repo s3://acme/backups \
-//	    --backup latest \
+//	    --backup-id latest \
 //	    --tables public.users,public.events \
 //	    --output dump.sql
 //
@@ -110,8 +110,9 @@ who want a PGDATA tree run restore.`,
 	}
 	c.Flags().StringVar(&repoURL, "repo", "", "repository URL (required)")
 	_ = c.MarkFlagRequired("repo")
-	c.Flags().StringVar(&backupID, "backup", "latest",
+	c.Flags().StringVar(&backupID, "backup-id", "latest",
 		"backup ID, or `latest`")
+	deprecatedFlagAlias(c.Flags(), "backup-id", "backup")
 	c.Flags().StringVar(&tables, "tables", "",
 		"comma-separated qualified tables (required, e.g. public.users,public.events)")
 	c.Flags().StringVar(&database, "database", "postgres",
@@ -201,7 +202,7 @@ func runPartialDump(cmd *cobra.Command, f partialDumpFlags) error {
 		return output.NewError("internal", err.Error()).Wrap(err)
 	}
 
-	// Resolve --backup latest if needed.
+	// Resolve --backup-id latest if needed.
 	backupID := f.backupID
 	if backupID == "" || backupID == "latest" {
 		_, sp, err := openRepo(cmd.Context(), f.repoURL)

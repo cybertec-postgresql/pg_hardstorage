@@ -93,10 +93,12 @@ func newIntegrityRunCmd() *cobra.Command {
 	_ = c.MarkFlagRequired("repo")
 	c.Flags().StringVar(&strategy, "strategy", "presence",
 		"manifests-only | presence | content-sample | content-full")
-	c.Flags().IntVar(&percent, "percent", 0,
-		"sample percent (0..100; only valid with --strategy content-sample)")
-	c.Flags().IntVar(&count, "count", 0,
-		"sample chunk count (only valid with --strategy content-sample)")
+	c.Flags().IntVar(&percent, "sample-percent", 0,
+		"percent of chunks to sample (0..100; only valid with --strategy content-sample)")
+	deprecatedFlagAlias(c.Flags(), "sample-percent", "percent")
+	c.Flags().IntVar(&count, "sample-count", 0,
+		"number of chunks to sample (only valid with --strategy content-sample)")
+	deprecatedFlagAlias(c.Flags(), "sample-count", "count")
 	c.Flags().Int64Var(&seed, "seed", 0,
 		"deterministic sampling seed (0 → derived from chunk count)")
 	c.Flags().StringVar(&deployment, "deployment", "",
