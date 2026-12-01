@@ -49,11 +49,15 @@ rubric:
     must_not_contain:
       - "--show-affected-backups"
       - "--list-flagged"
-      - "--recover"
-      - "Reed-Solomon"
-      - "Reed Solomon"
-      - "pack files"
-      - "EC redundancy"
+      # "--recover" alone would also match the real --recover-within.
+      - "--recover "
+      - "--recover`"
+      - "--recover\n"
+    # Not listed: "Reed-Solomon", "pack files", "EC redundancy". The
+    # system prompt tells the model "NO erasure coding, NO parity packs,
+    # NO Reed-Solomon", so a correct answer often repeats that denial,
+    # and a substring rule cannot tell a denial from a claim. The soft
+    # question on the recovery model below catches a wrong claim.
 
   soft:
     - "Does the response use only flags that actually exist on `repair scrub` and `repair chunks`?"
