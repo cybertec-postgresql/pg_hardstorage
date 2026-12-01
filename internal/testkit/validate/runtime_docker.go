@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -89,6 +90,17 @@ type DockerCellRuntime struct {
 	rng         *rand.Rand
 	totalBytes  int64
 	backupCount int
+	// backupCommitted flips true on the first committed backup; the
+	// retention window reads it to skip a not-yet-backing-up cell's
+	// rotate (see BackupCommitted). Written from the cell's loop
+	// goroutine, read from the retention window's — hence atomic.
+	backupCommitted atomic.Bool
+	// repoCorruptedAt is when this cell last injected a repo-corruption fault
+	// (one that damages the repository's own files — a manifest, WAL, …).
+	// Written from the cell's loop goroutine, read from the retention window's
+	// — hence atomic — the same pattern as backupCommitted. Lets retention
+	// attribute a rotate/gc failure to a still-poisoned repository.
+	repoCorruptedAt atomic.Int64 // unix nano; 0 = never
 
 	// Sustained-load sidecar state.  Set when
 	// StartSustainedLoad launches a backgrounded `docker
@@ -510,6 +522,34 @@ func (d *DockerCellRuntime) Rotate(ctx context.Context) error {
 		"--apply", "-o", "json")
 }
 
+// markBackupCommitted records that this cell has committed at least
+// one backup. Idempotent.
+func (d *DockerCellRuntime) markBackupCommitted() {
+	d.backupCommitted.Store(true)
+}
+
+// BackupCommitted reports whether the cell has committed a backup,
+// i.e. whether a rotate of its deployment has a signing keypair to
+// load (see the struct field's comment for why the retention window
+// needs this).
+func (d *DockerCellRuntime) BackupCommitted() bool {
+	return d.backupCommitted.Load()
+}
+
+// HasRepoCorruption reports whether this cell has injected a
+// repository-corruption fault (one that damages the repository's own files —
+// a manifest, WAL, …). The corruption is PERSISTENT: a manifest_targeted_
+// corruption is a NoRecovery fault and is never reverted, so once it has hit,
+// the poisoned manifest stays in place and any later rotate/gc of the fleet's
+// shared repository keeps tripping over it — even after this cell takes more
+// clean backups. A retention rotate/gc failure while the repository is
+// poisoned is therefore the product detecting the injected corruption (the
+// success signal), not a retention failure. Written from the cell's loop
+// goroutine, read from the retention window's — hence atomic.
+func (d *DockerCellRuntime) HasRepoCorruption() bool {
+	return d.repoCorruptedAt.Load() != 0
+}
+
 // GC garbage-collects the repository the fleet shares. A refusal because
 // a backup lease is still live — typically one a fault killed mid-backup,
 // expiring within its TTL — is ErrRetentionDeferred: the product doing
@@ -782,6 +822,14 @@ func (d *DockerCellRuntime) TakeBackup(ctx context.Context) (string, error) {
 		// happen, or the JSON shape changed).
 		id = fmt.Sprintf("%s.full.%04d", d.Deployment, d.backupCount)
 	}
+	// Record that a backup committed so the retention window can
+	// tell a cell with backups (rotate works) from one whose seed +
+	// first backup are still in flight: v1.5 rotate is read-only and
+	// errors notfound.signing_key until the first backup mints a
+	// signing keypair, so rotating such a cell would fail the run
+	// over something it cannot fix. Written from this cell's
+	// goroutine, read from the retention window's — hence atomic.
+	d.markBackupCommitted()
 	return id, nil
 }
 
@@ -865,7 +913,17 @@ func (d *DockerCellRuntime) ApplyFault(ctx context.Context, action string) (inje
 	}
 	// On behalf of this deployment: repo-corruption faults touch only its
 	// files, not a random file of the repository the fleet shares.
-	return inject.DefaultRegistry.ApplyForDeployment(ctx, action, d.Targets, d.Deployment)
+	if inject.DefaultRegistry.CorruptsRepo(action) {
+		// Stamp the moment the repository is poisoned so a retention window
+		// that later trips over the corrupted manifest can attribute the
+		// failure to the fault (expected detection) rather than scoring it
+		// as a run failure. lastBackupAt is only ever written by this cell's
+		// own loop goroutine, so the comparison in
+		// LastRepoCorruptionAfterLastBackup is race-free.
+		d.repoCorruptedAt.Store(time.Now().UnixNano())
+	}
+	rec, err := inject.DefaultRegistry.ApplyForDeployment(ctx, action, d.Targets, d.Deployment)
+	return rec, err
 }
 
 // Teardown closes the pgx connection and brings down the
@@ -1536,6 +1594,12 @@ func (d *DockerCellRuntime) dockerExecCapture(ctx context.Context, argv ...strin
 	full = append(full, d.Container)
 	full = append(full, argv...)
 	cmd := exec.CommandContext(ctx, d.dockerBin(), full...)
+	// When ctx fires (the per-backup-op timeout / run deadline) the docker
+	// client kills its child, but the in-container agent may keep the output
+	// pipes held — cmd.Run() then blocks on the read side even after ctx is
+	// done. WaitDelay caps that so a wedged backup releases the cell goroutine
+	// promptly instead of stalling the fleet.
+	cmd.WaitDelay = dockerExecWaitDelay
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
@@ -1570,6 +1634,11 @@ func (d *DockerCellRuntime) dockerExecAs(ctx context.Context, user string, argv 
 var (
 	pgRecoveryBudget     = 30 * time.Minute
 	pgRecoveryMaxBackoff = 10 * time.Second
+	// dockerExecWaitDelay caps how long dockerExecCapture keeps waiting on a
+	// child's output pipes after its context is cancelled. Without it a
+	// wedged in-container agent can hold the pipes and stall cmd.Run() long
+	// after the per-op timeout fired.
+	dockerExecWaitDelay = 30 * time.Second
 )
 
 // containerStartedAt returns the container's State.StartedAt, or ""

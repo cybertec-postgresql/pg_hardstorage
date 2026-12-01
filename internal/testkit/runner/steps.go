@@ -1522,40 +1522,76 @@ func runRestore(ctx context.Context, st scenario.Step, idx int, state *runState,
 
 	// pg_verifybackup post-restore: a free correctness check
 	// against the manifest the agent wrote at backup time.
-	// Soft-fail on missing binary so scenarios still pass on a
-	// minimal CI host without postgresql-client; we surface the
-	// skip as a separate event so an operator looking at the
-	// run can see the gap.
-	if vbBin, err := exec.LookPath("pg_verifybackup"); err == nil {
-		// -n, for the same reason internal/restore/verify.go passes
-		// it: a restored data directory legitimately has no WAL yet.
-		// pg_hardstorage restores the base backup; the WAL needed to
-		// reach consistency arrives later via the restore_command. So
-		// asking pg_verifybackup to parse pg_wal fails a perfectly
-		// good restore —
-		//
-		//	pg_waldump: could not find a valid record after 0/2000028
-		//	pg_verifybackup: WAL parsing failed for timeline 1
-		//
-		// which is what L4_pg_upgrade_cross_major hit. The product
-		// documented this and got it right; this check did not, and
-		// nothing noticed because LookPath fails on any host without
-		// postgresql-client — so the whole block silently never ran.
-		// Installing the client is what made it visible.
-		vbCmd := exec.CommandContext(ctx, vbBin, "-n", target)
-		var vbOut bytes.Buffer
-		vbCmd.Stdout = &vbOut
-		vbCmd.Stderr = &vbOut
-		if err := vbCmd.Run(); err != nil {
-			return StepResult{Index: idx, Kind: st.Kind, Pass: false,
-				Message: fmt.Sprintf("pg_verifybackup %s: %v (output: %s)",
-					target, err, truncate(vbOut.Bytes(), 384))}
-		}
-		emit(out, "step.restore.verifybackup_ok", map[string]any{"target": target})
-	} else {
+	//
+	// It must run with a pg_verifybackup whose major version MATCHES the one
+	// that wrote the backup manifest — a PG 16 binary cannot parse a
+	// PostgreSQL-Backup-Manifest-Version: 2 (PG 17) manifest and reports
+	// "unexpected manifest version". Running the HOST's binary (as this used
+	// to) couples the check to the host's PG client and silently fails for
+	// every scenario whose container PG is a different major. Instead we run
+	// it inside a throwaway postgres:<scenario pg_version> container with the
+	// restored datadir bind-mounted — the same container-matching contract
+	// as assert_restored_match. The entrypoint is overridden so PostgreSQL
+	// never boots (booting it writes runtime files that pg_verifybackup
+	// would flag as "present on disk but not in the manifest"), and --user is
+	// the host uid/gid so the restored files (host-owned) are readable.
+	// Soft-fail when the version-matched binary is unavailable so scenarios
+	// still pass on a minimal CI host; the skip is surfaced as an event.
+	vbContainer := fmt.Sprintf("pgvalidate-verifybackup-%d", time.Now().UnixNano())
+	absTarget, vbAbsErr := filepath.Abs(target)
+	if vbAbsErr != nil {
 		emit(out, "step.restore.verifybackup_skipped", map[string]any{
-			"reason": "pg_verifybackup not on PATH (install postgresql-client to enable)",
+			"reason": "could not absolutise restore target for the version-matched verify",
 		})
+	} else {
+		vbUser := fmt.Sprintf("%d:%d", os.Getuid(), os.Getgid())
+		// Keep the container alive with `sleep infinity` (NOT `true`, which
+		// exits immediately and leaves nothing for `docker exec` to land on).
+		// The entrypoint is overridden so PostgreSQL never boots — booting it
+		// writes runtime files pg_verifybackup would flag as "present on disk
+		// but not in the manifest". --user is the host uid/gid so the restored
+		// files (host-owned) are readable inside.
+		runOut, runErr := exec.CommandContext(ctx, "docker", "run", "-d",
+			"--name", vbContainer,
+			"--user", vbUser,
+			"--entrypoint", "sh",
+			"-v", absTarget+":/vb:z",
+			"postgres:"+state.pgVersion,
+			"-c", "sleep infinity",
+		).CombinedOutput()
+		if runErr != nil {
+			_ = exec.CommandContext(ctx, "docker", "rm", "-f", vbContainer).Run()
+			// The "free correctness check" is best-effort: a scenario whose
+			// pg_version is a non-image spec (e.g. a multipg "16+17" variant)
+			// or a host without the image simply skips, exactly as the old
+			// host-LookPath path skipped when the client was absent.
+			emit(out, "step.restore.verifybackup_skipped", map[string]any{
+				"reason": "version-matched verify container unavailable: " + truncate(runOut, 160),
+			})
+		} else {
+			defer func() { _ = exec.CommandContext(ctx, "docker", "rm", "-f", vbContainer).Run() }()
+			// -n, for the same reason internal/restore/verify.go passes it: a
+			// restored data directory legitimately has no WAL yet.
+			vbOut, verr := exec.CommandContext(ctx, "docker", "exec", vbContainer, "sh", "-c",
+				`for d in /usr/lib/postgresql/*/bin /usr/pgsql-*/bin /usr/bin; do
+				   [ -x "$d/pg_verifybackup" ] && exec "$d/pg_verifybackup" -n /vb
+				 done;
+				 echo "pg_verifybackup not found in postgres:"+state.pgVersion+" image" >&2; exit 127`).CombinedOutput()
+			if verr != nil {
+				msg := string(vbOut)
+				if strings.Contains(msg, "not found in postgres") {
+					emit(out, "step.restore.verifybackup_skipped", map[string]any{
+						"reason": "pg_verifybackup not present in postgres:" + state.pgVersion,
+					})
+				} else {
+					return StepResult{Index: idx, Kind: st.Kind, Pass: false,
+						Message: fmt.Sprintf("pg_verifybackup %s (in postgres:%s): %v (output: %s)",
+							target, state.pgVersion, verr, truncate(vbOut, 384))}
+				}
+			} else {
+				emit(out, "step.restore.verifybackup_ok", map[string]any{"target": target})
+			}
+		}
 	}
 
 	if capRefName != "" {

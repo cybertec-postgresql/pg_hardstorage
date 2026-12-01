@@ -34,6 +34,7 @@ func newValidateCmd() *cobra.Command {
 		verifyEvery       int
 		retentionEvery    time.Duration
 		retentionMaxDefer int
+		retentionQuiesce  time.Duration
 		maxBackupGap      time.Duration
 		iterInterval      time.Duration
 		hostPortBase      int
@@ -162,14 +163,15 @@ fleet.`,
 				Seed:     seed,
 				Duration: duration,
 				Loop: validate.LoopOptions{
-					IterationInterval:     iterInterval,
-					BackupEvery:           backupEvery,
-					VerifyEvery:           verifyEvery,
-					RetentionInterval:     retentionEvery,
-					RetentionMaxDeferrals: retentionMaxDefer,
-					MaxBackupGap:          maxBackupGap,
-					FaultProbability:      faultRate,
-					HealWindow:            healWindow,
+					IterationInterval:       iterInterval,
+					BackupEvery:             backupEvery,
+					VerifyEvery:             verifyEvery,
+					RetentionInterval:       retentionEvery,
+					RetentionQuiesceTimeout: retentionQuiesce,
+					RetentionMaxDeferrals:   retentionMaxDefer,
+					MaxBackupGap:            maxBackupGap,
+					FaultProbability:        faultRate,
+					HealWindow:              healWindow,
 				},
 				Faults:           faults,
 				Cells:            cells,
@@ -258,6 +260,10 @@ fleet.`,
 	c.Flags().IntVar(&retentionMaxDefer, "retention-max-deferrals", 0,
 		"fail the run when one repository's gc is deferred this many retention windows in a row "+
 			"(0 = default 4, negative never fails)")
+	c.Flags().DurationVar(&retentionQuiesce, "retention-quiesce", 0,
+		"how long a retention window waits for in-flight backups/verifies to drain "+
+			"(0 = default 10m; negative such as -1s waits without a bound, for fleets "+
+			"whose backups outlast any fixed bound)")
 	c.Flags().DurationVar(&maxBackupGap, "max-backup-gap", 0,
 		"fail a cell that goes this long without a backup getting through, e.g. because a fault left it down "+
 			"(0 = default 1h, negative disables the bound; a cell with no backup at all still fails)")
