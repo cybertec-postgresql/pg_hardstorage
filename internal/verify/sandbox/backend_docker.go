@@ -65,6 +65,16 @@ func (dockerBackend) Verify(ctx context.Context, opts Options) (*Result, error) 
 			for _, dir := range opts.ExtraBinds {
 				hc.Binds = append(hc.Binds, dir+":"+dir+":ro")
 			}
+			// On an SELinux-enforcing host (RHEL, Fedora, Rocky) a bind
+			// mount keeps the host files' label, which the container's
+			// process type may not read: pg_verifybackup then fails with
+			// "could not open file .../backup_manifest: Permission
+			// denied" and every `verify --full` fails. Relabelling (":z")
+			// would rewrite the label of the operator's tablespace
+			// directories in ExtraBinds, so label separation is turned
+			// off for this container instead. The mounts stay read-only;
+			// on hosts without SELinux the option has no effect.
+			hc.SecurityOpt = append(hc.SecurityOpt, "label=disable")
 		},
 	}
 
