@@ -179,6 +179,12 @@ type Options struct {
 	// os.Executable() (the agent invoking postverify).
 	// Tests use this to point at a stub binary.
 	AgentBinary string
+
+	// ExcludeDatabases names databases the Dump probe must skip
+	// (pg_dumpall --exclude-database): restore --db-include /
+	// --db-exclude leaves those databases with zeroed relation files,
+	// so dumping them can only fail.
+	ExcludeDatabases []string
 }
 
 // Result summarises what the verifier did.  Returned even on
@@ -561,7 +567,7 @@ func Verify(ctx context.Context, opts Options) (*Result, error) {
 	// source" semantics dump-verification implies.
 	if opts.Mode == ModeDump && !opts.RecoveryArmed {
 		dumpStart := time.Now()
-		if err := probeDumpall(ctx, binDir, dsn); err != nil {
+		if err := probeDumpall(ctx, binDir, dsn, opts.ExcludeDatabases...); err != nil {
 			return res, fmt.Errorf("postverify: pg_dumpall: %w", err)
 		}
 		res.DumpRan = true
@@ -708,7 +714,7 @@ func registerStopGuard(pgCtl, dataDir string) func() {
 // would skip data pages, leaving torn-page corruption
 // undetected.  Operators wanting a fast gate keep Mode=Auto;
 // Mode=Dump is the slow comprehensive gate.
-func probeDumpall(ctx context.Context, binDir, dsn string) error {
+func probeDumpall(ctx context.Context, binDir, dsn string, excludeDBs ...string) error {
 	bin := filepath.Join(binDir, "pg_dumpall")
 	if _, err := os.Stat(bin); err != nil {
 		return fmt.Errorf("pg_dumpall not found in %s: %w", binDir, err)
@@ -716,11 +722,14 @@ func probeDumpall(ctx context.Context, binDir, dsn string) error {
 	// `-w` (--no-password) mirrors the psql probes' no-password
 	// posture from issue #85.  A failed auth errors out cleanly
 	// instead of stalling on a prompt automation can't satisfy.
-	cmd := exec.CommandContext(ctx, bin,
-		"-w",
-		"-d", dsn,
-		"-f", os.DevNull,
-	)
+	args := []string{"-w", "-d", dsn, "-f", os.DevNull}
+	for _, db := range excludeDBs {
+		// --exclude-database takes a psql pattern; a double-quoted
+		// pattern matches the name literally (wildcards and case
+		// included), with embedded quotes doubled.
+		args = append(args, "--exclude-database="+`"`+strings.ReplaceAll(db, `"`, `""`)+`"`)
+	}
+	cmd := exec.CommandContext(ctx, bin, args...)
 	cmd.WaitDelay = probeWaitDelay
 	out, err := cmd.CombinedOutput()
 	if err != nil {

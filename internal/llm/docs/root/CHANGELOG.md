@@ -15,6 +15,36 @@ A patch release: five fixes, no feature, and nothing on disk or on the
 wire changes. A 1.7.0 binary reads every repository this release writes
 and the other way round.
 
+### Added
+
+- **Restore only some databases of a cluster: `restore --db-include` /
+  `--db-exclude`** (#101), pgBackRest's selective restore. `--db-include
+  app` (repeatable) restores `app` plus `global/` and the system
+  databases (template0, template1, postgres); `--db-exclude scratch`
+  restores everything but `scratch`. The two are mutually exclusive.
+  The relation files and relation map of every database left out are
+  written as zero-filled sparse files of their original size, so they
+  cost neither download nor disk: PostgreSQL starts, replays WAL through
+  them (point-in-time recovery works as usual), refuses connections to
+  those databases with `FATAL: relation mapping file ... contains
+  invalid data`, and lets you `DROP DATABASE` them. Database names are
+  read from the backup's own `pg_database` catalog (with `pg_xact` for
+  row visibility) — the manifest format is unchanged, and backups taken
+  by earlier releases work. A numeric database OID is accepted too; an
+  unknown name is refused (`usage.unknown_database`) with the list of
+  databases the backup holds, before anything is written. The result
+  reports `database_selection` (restored, excluded, zeroed file count).
+  The restore's integrity gates know about the zeroed files: the
+  in-process `backup_manifest` check verifies their presence and size
+  only, `--verify` runs `pg_verifybackup -i` over the excluded database
+  directories, and `--start-check=dump` passes `--exclude-database` to
+  `pg_dumpall`. Incremental chains are supported: every link is
+  materialised in full and the selection is applied to the merged
+  output before it is moved into place, so a chain restore saves no
+  download. Not available with `--preview` or control-plane dispatch.
+  Databases created after the backup was taken come back through WAL
+  replay and are always restored in full.
+
 ### Fixed
 
 - **`llm ask` failed when the model used all its tool calls.** After the

@@ -46,6 +46,7 @@ tags:
 | `archive-push` /
   `archive-get`            | WAL streaming via `pg_hardstorage agent` |
 | `restore`                | `pg_hardstorage restore`            |
+| `restore --db-include` / `--db-exclude` | `pg_hardstorage restore --db-include` / `--db-exclude` (same semantics: system databases always restored, the others written as zeroed sparse files to drop afterwards) |
 | `info`                   | `pg_hardstorage list` + `show`      |
 | `expire`                 | `pg_hardstorage rotate`             |
 | Cipher (`repo1-cipher-pass`) | KMS envelope: set `kek_ref:` on the deployment (recorded per manifest as `encryption.kek_ref`) |

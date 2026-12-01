@@ -50,6 +50,23 @@ the backed-up postgresql.auto.conf are removed, and every recovery
 target the new block does not set is reset to '', so inherited
 targets never combine with the requested one.
 
+Selective restore (pgBackRest's --db-include):
+  --db-include app            restore only database "app" (repeatable)
+  --db-exclude scratch        restore everything except "scratch" (repeatable)
+
+global/ and the system databases (template0, template1, postgres) are
+always restored. The data files of every database left out (all but
+its PG_VERSION) are written as zero-filled sparse files of their
+original size, without being downloaded: PostgreSQL starts and replays
+WAL (PITR works), refuses connections to those databases, and lets you
+DROP DATABASE them once the cluster is up. Names are resolved from the
+backup's own pg_database catalog; a numeric database OID is accepted
+too, and an unknown name is refused with the list of databases the
+backup contains. Databases created after the backup was taken appear
+through WAL replay and are always restored. An incremental chain is
+merged in full and the selection applied to the merged result (no
+download saving). Not available with --preview or --control-plane.
+
 ```
 pg_hardstorage restore <deployment> <backup-id|latest> [flags]
 ```
@@ -64,6 +81,8 @@ pg_hardstorage restore <deployment> <backup-id|latest> [flags]
       --control-plane-client-key string                                                                  client key for mTLS to the control plane
       --control-plane-poll-secs int                                                                      poll cadence (seconds) for /v1/jobs/<id> (default 1)
       --control-plane-token-file string                                                                  file containing the bearer token for the control plane
+      --db-exclude stringArray                                                                           restore every database except this one (name or OID; repeatable): its relation files are written as zero-filled sparse files (drop it afterwards). template0, template1 and postgres cannot be excluded. Mutually exclusive with --db-include
+      --db-include stringArray                                                                           restore only this database (name or OID; repeatable); the system databases are always restored and every other database's relation files are written as zero-filled sparse files (drop those databases afterwards). Mutually exclusive with --db-exclude
       --fetch-concurrency int                                                                            chunk reads kept in flight (1..64; default 16). Reads wait on storage round trips, not CPU, so a high-latency object store benefits from more; 1 is serial
       --force                                                                                            allow overwriting a non-empty target directory
       --force-foreign                                                                                    with --force, also overwrite a target that is a DIFFERENT cluster (pg_control system identifier mismatch); the default refuses, to guard against a wrong --target path

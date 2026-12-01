@@ -53,6 +53,7 @@ import (
 	"github.com/cybertec-postgresql/pg_hardstorage/internal/repo"
 	"github.com/cybertec-postgresql/pg_hardstorage/internal/repo/casdefault"
 	"github.com/cybertec-postgresql/pg_hardstorage/internal/restore/combine"
+	"github.com/cybertec-postgresql/pg_hardstorage/internal/restore/dbselect"
 	"github.com/cybertec-postgresql/pg_hardstorage/internal/restore/postverify"
 )
 
@@ -215,6 +216,17 @@ type Options struct {
 	// repo.DefaultFetchConcurrency; at most repo.MaxFetchConcurrency).
 	// See repo.CAS.FetchOrdered.
 	FetchConcurrency int
+
+	// Databases is --db-include / --db-exclude: restore only some of
+	// the cluster's databases. global/, pg_xact etc. and the system
+	// databases (template0, template1, postgres) are always restored;
+	// the data files (all but PG_VERSION) of every other database the
+	// selection leaves out are written as zero-filled sparse files of
+	// their original size, without being fetched, so the cluster
+	// starts and replays WAL and the leftover databases can be dropped. Names are resolved from the backup's
+	// own pg_database catalog (numeric OIDs are accepted too). Empty =
+	// restore everything.
+	Databases dbselect.Selection
 }
 
 // chainLinkCompleteFilename is the marker file written into a
@@ -258,17 +270,37 @@ type Result struct {
 	// Options.PGVerifyBackup was set; nil otherwise. Not part of
 	// the frozen Result JSON: callers render it in their own body.
 	Verify *VerifyResult `json:"-"`
+
+	// DatabaseSelection is set when Options.Databases was: which
+	// databases kept their data, which were zeroed, and how many files
+	// that zeroed.
+	DatabaseSelection *DatabaseSelection `json:"database_selection,omitempty"`
+}
+
+// DatabaseSelection reports a restore --db-include / --db-exclude.
+type DatabaseSelection struct {
+	Mode        string              `json:"mode"` // include | exclude
+	Restored    []dbselect.Database `json:"databases_restored"`
+	Excluded    []dbselect.Database `json:"databases_excluded"`
+	ZeroedFiles int                 `json:"zeroed_files"`
+}
+
+func newDatabaseSelection(p *dbselect.Plan, zeroed int) *DatabaseSelection {
+	if p == nil {
+		return nil
+	}
+	return &DatabaseSelection{Mode: p.Mode, Restored: p.Restored(), Excluded: p.Excluded, ZeroedFiles: zeroed}
 }
 
 // runPGVerifyGate runs the Options.PGVerifyBackup gate (see there
 // for why it must precede the boot test). On refusal it returns a
 // Result holding just the identity + Verify outcome, so the caller
 // can still report what was checked.
-func runPGVerifyGate(ctx context.Context, mode VerifyMode, m *backup.Manifest, targetDir string) (*VerifyResult, *Result, error) {
+func runPGVerifyGate(ctx context.Context, mode VerifyMode, m *backup.Manifest, targetDir string, ignore ...string) (*VerifyResult, *Result, error) {
 	if mode == "" {
 		return nil, nil, nil
 	}
-	v, err := Verify(ctx, targetDir, mode)
+	v, err := Verify(ctx, targetDir, mode, ignore...)
 	if err != nil {
 		return v, &Result{BackupID: m.BackupID, Deployment: m.Deployment, TargetDir: targetDir, Verify: v}, err
 	}
@@ -453,6 +485,21 @@ func Restore(ctx context.Context, opts Options) (res *Result, err error) {
 			"restore: "+err.Error()).Wrap(err)
 	}
 
+	// --db-include / --db-exclude: resolve names against the backup's
+	// own pg_database before anything is written, so a typo is a usage
+	// error, not a half-restored target.
+	dbPlan, err := resolveDBSelectionFromManifest(ctx, cas, m, opts.Databases)
+	if err != nil {
+		return nil, err
+	}
+	if dbPlan != nil {
+		emit(output.NewEvent(output.SeverityNotice, "restore", "db_selection").
+			WithSubject(output.Subject{Deployment: opts.Deployment, BackupID: opts.BackupID}).
+			WithBody(dbSelectionEventBody(dbPlan)))
+	}
+	zeroFile := func(f *backup.FileEntry) bool { return dbPlan.ZeroFile(f.Path, f.TablespaceOID) }
+	var zeroedFiles int
+
 	// 3. Pre-flight target directory checks.
 	if err := preflightTarget(opts.TargetDir, opts.AllowOverwrite, m.SystemIdentifier, opts.AllowForeignCluster); err != nil {
 		return nil, err
@@ -578,7 +625,7 @@ func Restore(ctx context.Context, opts Options) (res *Result, err error) {
 	// tablespace files land at their real location (consistent with the
 	// tablespace_map we write below), not flattened under PGDATA root.
 	tsDests := tablespaceDestRoots(m, opts.TablespaceRemap)
-	walkErr := materializeAll(matCtx, cas, m, !opts.ScratchTarget,
+	walkErr := materializeAllZeroing(matCtx, cas, m, !opts.ScratchTarget, zeroFile,
 		func(f *backup.FileEntry) (string, bool, error) {
 			// Checkpoint identity is (tablespace, path): two tablespaces
 			// can carry the same relative path, so keying resume on the
@@ -588,7 +635,11 @@ func Restore(ctx context.Context, opts Options) (res *Result, err error) {
 			if err != nil {
 				return "", false, err
 			}
-			if done.Has(fkey) {
+			// A file to be zeroed is always (re)written: zeroing is
+			// cheap, and the checkpoint never records zeroed files (see
+			// the done callback), so a resume under a different
+			// selection can never mistake a zeroed file for data.
+			if done.Has(fkey) && !zeroFile(f) {
 				if err := done.Err(); err != nil {
 					return "", false, fmt.Errorf("resume set: %w", err)
 				}
@@ -613,6 +664,10 @@ func Restore(ctx context.Context, opts Options) (res *Result, err error) {
 			return destRoot, false, nil
 		},
 		func(f *backup.FileEntry, n int64, k int) error {
+			if zeroFile(f) {
+				zeroedFiles++
+				return nil
+			}
 			bytesWritten += n
 			chunksFetched += k
 			if err := cw.MarkFileDone(checkpointKey(f), n, k); err != nil {
@@ -785,7 +840,11 @@ func Restore(ctx context.Context, opts Options) (res *Result, err error) {
 				"reason": "source PG had TDE enabled at backup time; restored bytes are ciphertext and PG's plaintext checksums cannot match in-process. Boot the restored datadir under a TDE-capable PG with key access to run a meaningful pg_verifybackup.",
 				"engine": m.SourceTDE.Engine,
 			}))
-	} else if vbRes, err := verifybackup.Verify(ctx, m.PGBackupManifest, opts.TargetDir); err != nil {
+	} else if vbRes, err := verifybackup.VerifyWithOptions(ctx, m.PGBackupManifest, opts.TargetDir, verifybackup.Options{
+		// Zeroed files of excluded databases: present + right size,
+		// but their checksum cannot match by design.
+		SizeOnly: func(rel string) bool { return dbPlan.ZeroFile(rel, 0) },
+	}); err != nil {
 		if errors.Is(err, verifybackup.ErrNoManifest) {
 			emit(output.NewEvent(output.SeverityNotice, "restore", "verifybackup_skipped_no_manifest").
 				WithSubject(output.Subject{Deployment: m.Deployment, BackupID: m.BackupID}).
@@ -810,9 +869,10 @@ func Restore(ctx context.Context, opts Options) (res *Result, err error) {
 		emit(output.NewEvent(output.SeverityInfo, "restore", "verifybackup_ok").
 			WithSubject(output.Subject{Deployment: m.Deployment, BackupID: m.BackupID}).
 			WithBody(map[string]any{
-				"files_checked": vbRes.FilesChecked,
-				"bytes_hashed":  vbRes.BytesHashed,
-				"algorithm":     vbRes.Algorithm,
+				"files_checked":   vbRes.FilesChecked,
+				"files_size_only": vbRes.FilesSizeOnly,
+				"bytes_hashed":    vbRes.BytesHashed,
+				"algorithm":       vbRes.Algorithm,
 			}))
 	}
 
@@ -875,7 +935,8 @@ func Restore(ctx context.Context, opts Options) (res *Result, err error) {
 
 	// L2b — external pg_verifybackup, strictly BEFORE the L3 boot
 	// test below (see Options.PGVerifyBackup).
-	pgVerify, refused, pgvErr := runPGVerifyGate(ctx, opts.PGVerifyBackup, m, opts.TargetDir)
+	pgVerify, refused, pgvErr := runPGVerifyGate(ctx, opts.PGVerifyBackup, m, opts.TargetDir,
+		excludedDBDirs(opts.TargetDir, dbPlan)...)
 	if pgvErr != nil {
 		return refused, pgvErr
 	}
@@ -905,6 +966,8 @@ func Restore(ctx context.Context, opts Options) (res *Result, err error) {
 			RepoURL:        opts.RepoURL,
 			Deployment:     m.Deployment,
 			SeedSysID:      m.SystemIdentifier,
+			// Excluded databases cannot be dumped (zeroed relations).
+			ExcludeDatabases: dbPlan.ExcludedNames(),
 		})
 		if err != nil {
 			return nil, output.NewError("restore.postverify_failed",
@@ -949,6 +1012,7 @@ func Restore(ctx context.Context, opts Options) (res *Result, err error) {
 		StoppedAt:         stoppedAt,
 		Duration:          stoppedAt.Sub(startedAt),
 		Verify:            pgVerify,
+		DatabaseSelection: newDatabaseSelection(dbPlan, zeroedFiles),
 	}
 	emit(output.NewEvent(output.SeverityInfo, "restore", "completed").
 		WithSubject(output.Subject{Deployment: m.Deployment, BackupID: m.BackupID}).
@@ -984,6 +1048,9 @@ func Restore(ctx context.Context, opts Options) (res *Result, err error) {
 			"resumed":        resumed,
 			"recovery_armed": opts.Recovery != nil && opts.Recovery.Enable,
 		},
+	}
+	if dbPlan != nil {
+		auditEv.Body["db_selection"] = dbSelectionEventBody(dbPlan)
 	}
 	if err := auditStore.Append(ctx, auditEv); err != nil {
 		emit(output.NewEvent(output.SeverityWarning, "restore", "audit_append_failed").
@@ -1021,6 +1088,9 @@ func validateOptions(o *Options) error {
 	// became "<target>/.pgcombine-staging" — inside the target — and
 	// the final rename into place failed with EINVAL.
 	o.TargetDir = filepath.Clean(o.TargetDir)
+	if err := o.Databases.Validate(); err != nil {
+		return output.NewError("usage.bad_db_selection", "restore: "+err.Error()).Wrap(output.ErrUsage)
+	}
 	if o.Verifier == nil {
 		return output.NewError("usage.missing_verifier",
 			"restore: Verifier is required (we don't restore from unverified manifests)").
@@ -1517,6 +1587,18 @@ func materializeAll(ctx context.Context, cas *repo.CAS, m *backup.Manifest, dura
 	plan func(f *backup.FileEntry) (destRoot string, skip bool, err error),
 	done func(f *backup.FileEntry, bytesWritten int64, chunksFetched int) error,
 ) error {
+	return materializeAllZeroing(ctx, cas, m, durable, nil, plan, done)
+}
+
+// materializeAllZeroing is materializeAll where a file for which zero
+// returns true is written as a zero-filled sparse file of its recorded
+// size instead of being fetched (restore --db-include/--db-exclude);
+// done then sees it with 0 bytes and 0 chunks. zero may be nil.
+func materializeAllZeroing(ctx context.Context, cas *repo.CAS, m *backup.Manifest, durable bool,
+	zero func(f *backup.FileEntry) bool,
+	plan func(f *backup.FileEntry) (destRoot string, skip bool, err error),
+	done func(f *backup.FileEntry, bytesWritten int64, chunksFetched int) error,
+) error {
 	wctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	g, gctx := errgroup.WithContext(wctx)
@@ -1526,6 +1608,19 @@ func materializeAll(ctx context.Context, cas *repo.CAS, m *backup.Manifest, dura
 		destRoot, skip, err := plan(f)
 		if err != nil || skip {
 			return err
+		}
+		if zero != nil && zero(f) {
+			fz := *f
+			fz.Chunks = nil
+			g.Go(func() error {
+				if err := writeZeroFile(destRoot, &fz, durable); err != nil {
+					return fmt.Errorf("file %s: %w", fz.Path, err)
+				}
+				mu.Lock()
+				defer mu.Unlock()
+				return done(&fz, 0, 0)
+			})
+			return nil
 		}
 		fc := *f
 		fc.Chunks = append([]backup.ChunkRef(nil), f.Chunks...)
@@ -2252,6 +2347,33 @@ func restoreIncrementalChain(ctx context.Context, opts Options, sp storage.Stora
 	}
 	combineSpan.End()
 
+	// --db-include / --db-exclude on a chain: the links are restored in
+	// full (an incremental file of an excluded database is not
+	// something pg_combinebackup can be given zeroes for), and the
+	// selection is applied to the merged output BEFORE it is moved into
+	// place. Names resolve against the merged pg_database, i.e. as of
+	// the leaf backup. A bad name leaves TargetDir absent and the
+	// staging intact, so a corrected re-run only repeats the merge.
+	var dbPlan *dbselect.Plan
+	var zeroedFiles int
+	if !opts.Databases.Empty() {
+		var derr error
+		if dbPlan, derr = resolveDBSelectionFromDir(combineOut, opts.Databases); derr == nil {
+			zeroedFiles, derr = zeroExcludedOnDisk(combineOut, dbPlan, !opts.ScratchTarget)
+		}
+		if derr != nil {
+			_ = os.RemoveAll(combineOut)
+			if _, ok := output.AsOutputError(derr); ok {
+				return nil, derr
+			}
+			return nil, output.NewError("restore.db_selection_failed",
+				fmt.Sprintf("restore chain: apply database selection: %v", derr)).Wrap(derr)
+		}
+		emit(output.NewEvent(output.SeverityNotice, "restore", "db_selection").
+			WithSubject(output.Subject{Deployment: opts.Deployment, BackupID: opts.BackupID}).
+			WithBody(dbSelectionEventBody(dbPlan)))
+	}
+
 	// Finalize: atomically move the completed merge into place. Only
 	// now does TargetDir come into existence with a COMPLETE datadir.
 	if err := os.Rename(combineOut, opts.TargetDir); err != nil {
@@ -2297,7 +2419,9 @@ func restoreIncrementalChain(ctx context.Context, opts Options, sp storage.Stora
 	} else if mergedManifest, rerr := os.Open(filepath.Join(opts.TargetDir, "backup_manifest")); rerr == nil {
 		// Streamed: the merged manifest of a 100 TB cluster is tens of GB.
 		defer mergedManifest.Close()
-		if vbRes, vberr := verifybackup.VerifyReader(chainCtx, mergedManifest, opts.TargetDir); vberr != nil {
+		if vbRes, vberr := verifybackup.VerifyReaderWithOptions(chainCtx, mergedManifest, opts.TargetDir, verifybackup.Options{
+			SizeOnly: func(rel string) bool { return dbPlan.ZeroFile(rel, 0) },
+		}); vberr != nil {
 			if errors.Is(vberr, verifybackup.ErrNoManifest) {
 				emit(output.NewEvent(output.SeverityNotice, "restore", "verifybackup_skipped_no_manifest").
 					WithSubject(output.Subject{Deployment: leaf.Deployment, BackupID: leaf.BackupID}).
@@ -2373,7 +2497,8 @@ func restoreIncrementalChain(ctx context.Context, opts Options, sp storage.Stora
 
 	// L2b — external pg_verifybackup before the boot test, as on the
 	// full-restore path (see Options.PGVerifyBackup).
-	pgVerify, refused, pgvErr := runPGVerifyGate(chainCtx, opts.PGVerifyBackup, leaf, opts.TargetDir)
+	pgVerify, refused, pgvErr := runPGVerifyGate(chainCtx, opts.PGVerifyBackup, leaf, opts.TargetDir,
+		excludedDBDirs(opts.TargetDir, dbPlan)...)
 	if pgvErr != nil {
 		return refused, pgvErr
 	}
@@ -2401,6 +2526,8 @@ func restoreIncrementalChain(ctx context.Context, opts Options, sp storage.Stora
 			RepoURL:        opts.RepoURL,
 			Deployment:     leaf.Deployment,
 			SeedSysID:      leaf.SystemIdentifier,
+			// Excluded databases cannot be dumped (zeroed relations).
+			ExcludeDatabases: dbPlan.ExcludedNames(),
 		})
 		if pverr != nil {
 			return nil, output.NewError("restore.postverify_failed",
@@ -2445,6 +2572,7 @@ func restoreIncrementalChain(ctx context.Context, opts Options, sp storage.Stora
 		StoppedAt:         stoppedAt,
 		Duration:          stoppedAt.Sub(startedAt),
 		Verify:            pgVerify,
+		DatabaseSelection: newDatabaseSelection(dbPlan, zeroedFiles),
 	}
 	emit(output.NewEvent(output.SeverityInfo, "restore", "completed").
 		WithSubject(output.Subject{Deployment: leaf.Deployment, BackupID: leaf.BackupID}).
@@ -2479,6 +2607,9 @@ func restoreIncrementalChain(ctx context.Context, opts Options, sp storage.Stora
 			"incremental":    true,
 			"recovery_armed": opts.Recovery != nil && opts.Recovery.Enable,
 		},
+	}
+	if dbPlan != nil {
+		auditEv.Body["db_selection"] = dbSelectionEventBody(dbPlan)
 	}
 	if err := auditStore.Append(chainCtx, auditEv); err != nil {
 		emit(output.NewEvent(output.SeverityWarning, "restore", "audit_append_failed").
