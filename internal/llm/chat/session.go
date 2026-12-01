@@ -328,6 +328,12 @@ type Reply struct {
 	// it to cmdtree.Validate).  Empty list means every recommended
 	// command parsed cleanly against the cobra tree.
 	CommandWarnings []CommandWarning
+
+	// ToolBudgetExhausted is true when the model used the whole
+	// MaxToolCallsPerTurn budget and Text was produced by a final
+	// call with no tools offered. The answer may rest on fewer
+	// lookups than the model wanted.
+	ToolBudgetExhausted bool
 }
 
 // CommandWarning is one validator hit on a `pg_hardstorage <...>`
@@ -1078,7 +1084,45 @@ func (s *Session) runTurn(ctx context.Context) (*Reply, error) {
 			ToolResult: resultBody,
 		})
 	}
-	return reply, fmt.Errorf("chat: tool-call budget exhausted (max %d per turn)", s.MaxToolCallsPerTurn)
+	return s.answerAfterToolBudget(ctx, reply)
+}
+
+// toolBudgetNote is sent when the model has used its whole tool-call
+// budget without answering. The tools it already ran usually hold
+// enough to answer; failing the turn would throw that away.
+const toolBudgetNote = "You have used the whole tool-call budget for this question. " +
+	"Answer now from the information above, without calling any tool. " +
+	"Say which parts you could not check."
+
+// answerAfterToolBudget asks for a final answer with no tools offered
+// once MaxToolCallsPerTurn is spent. Only when that still yields no
+// text does the turn fail with the budget error.
+func (s *Session) answerAfterToolBudget(ctx context.Context, reply *Reply) (*Reply, error) {
+	budgetErr := fmt.Errorf("chat: tool-call budget exhausted (max %d per turn)", s.MaxToolCallsPerTurn)
+	if s.MaxTokenBudgetPerSession > 0 && s.usedTokens >= s.MaxTokenBudgetPerSession {
+		return reply, budgetErr
+	}
+	s.emit("llm.tool_budget_exhausted", map[string]any{
+		"max_tool_calls": s.MaxToolCallsPerTurn,
+	})
+	s.History = append(s.History, llmprovider.Message{Role: "user", Content: toolBudgetNote})
+	text, toolCall, usage, err := s.callProviderOnce(ctx, nil)
+	reply.Usage.PromptTokens += usage.PromptTokens
+	reply.Usage.CompletionTokens += usage.CompletionTokens
+	reply.Usage.TotalTokens += usage.TotalTokens
+	s.usedTokens += usage.TotalTokens
+	if err != nil {
+		return reply, fmt.Errorf("%w; final answer without tools failed: %v", budgetErr, err)
+	}
+	if text == "" || toolCall != nil {
+		// A provider that ignores the empty tool list and asks for a
+		// tool again gets no further round.
+		return reply, budgetErr
+	}
+	s.History = append(s.History, llmprovider.Message{Role: "assistant", Content: text})
+	reply.Text = text
+	reply.ToolBudgetExhausted = true
+	return reply, nil
 }
 
 // callProviderOnce sends s.History to the provider and consumes
