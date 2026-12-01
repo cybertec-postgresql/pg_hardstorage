@@ -193,7 +193,7 @@ func newApprovalRequestCmd() *cobra.Command {
 		"target the destructive op will act on, exactly as that command names it (backup ID, repo URL, keyring dir) (required)")
 	_ = c.MarkFlagRequired("target")
 	c.Flags().StringVar(&reason, "reason", "", "free-form reason for the destructive op")
-	c.Flags().StringVar(&tenant, "tenant", "", "tenant scope")
+	c.Flags().StringVar(&tenant, "tenant", "", "tenant the request is scoped to (recorded on the request)")
 	c.Flags().IntVar(&threshold, "threshold", 2,
 		"number of distinct approvals required (≥ 1, and ≥ the operator minimum "+approval.EnvMinThreshold+", default 2)")
 	DurationDaysVar(c.Flags(), &ttl, "ttl", 24*time.Hour, "how long this request stays approvable")
@@ -482,9 +482,9 @@ func newApprovalListCmd() *cobra.Command {
 	}
 	c.Flags().StringVar(&repoURL, "repo", "", "repository URL (required)")
 	_ = c.MarkFlagRequired("repo")
-	c.Flags().StringVar(&opF, "op", "", "filter by op")
+	c.Flags().StringVar(&opF, "op", "", "only requests for this namespaced op (e.g. backup.delete, kms.shred)")
 	c.Flags().StringVar(&statusF, "status", "", "filter by status: pending|approved|expired|revoked")
-	c.Flags().StringVar(&tenantF, "tenant", "", "filter by tenant")
+	c.Flags().StringVar(&tenantF, "tenant", "", "only requests recorded for this tenant (exact match)")
 	return c
 }
 
@@ -548,7 +548,7 @@ func newApprovalRevokeCmd() *cobra.Command {
 	c.Flags().StringVar(&repoURL, "repo", "", "repository URL (required)")
 	_ = c.MarkFlagRequired("repo")
 	c.Flags().StringVar(&by, "by", "", "operator-readable revoker ID (lands in audit chain)")
-	c.Flags().StringVar(&reason, "reason", "", "free-form reason")
+	c.Flags().StringVar(&reason, "reason", "", "free-form reason for the revocation (lands in the audit chain)")
 	return c
 }
 

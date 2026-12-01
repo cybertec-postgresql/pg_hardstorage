@@ -36,7 +36,7 @@ pg_hardstorage threshold attest sign <kind> <id> [flags]
       --hash string     subject hash (SHA-256 hex of canonical bytes; required)
   -h, --help            help for sign
       --repo string     repository URL (required)
-      --roster string   roster ID (required)
+      --roster string   ID of the signer roster to sign under (see threshold roster list) (required)
 ```
 
 ### Options inherited from parent commands

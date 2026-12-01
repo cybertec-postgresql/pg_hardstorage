@@ -33,9 +33,11 @@ Filtering:
   --reverse                     newest-first ordering
 
 Output:
-  --format json     (default) — JSON body, the v1 contract
-  --format markdown — forensics-grade GFM rendering with the
-                      trend table + per-entry table
+  -o text      compact summary (the default on a terminal).
+  -o json      JSON body, the v1 contract (the default off a terminal).
+  -o markdown  forensics-grade GFM Markdown report with the
+               trend table + per-entry table
+               (e.g. -o markdown > report.md).
   --summarize       suppress the per-entry slice; just the
                     summary rollup (cheaper output for
                     dashboards)
@@ -51,7 +53,6 @@ pg_hardstorage recovery drill history [<deployment>] [flags]
 
 ```
       --deployment string   restrict to one deployment (positional <deployment> also accepted)
-      --format string       output format: json | markdown (default "json")
   -h, --help                help for history
       --limit int           cap returned entries (0 = all)
       --repo string         repository URL (required)

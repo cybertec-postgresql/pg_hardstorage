@@ -21,9 +21,9 @@ pg_hardstorage slo set <deployment> [flags]
 ### Options
 
 ```
-  -h, --help         help for set
-      --rpo string   max acceptable backup lag (e.g. 1h, 30m, 24h, 7d)
-      --rto string   max acceptable restore time (e.g. 10m, 1h)
+  -h, --help           help for set
+      --rpo duration   max acceptable backup lag (e.g. 1h, 30m, 24h, 7d)
+      --rto duration   max acceptable restore time (e.g. 10m, 1h)
 ```
 
 ### Options inherited from parent commands

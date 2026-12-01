@@ -161,6 +161,11 @@ func isTerminal(w io.Writer) bool {
 // the foreground command continues.
 func installDispatcher(cmd *cobra.Command, _ []string) error {
 	flagOutput, _ := cmd.Flags().GetString("output")
+	if strings.TrimSpace(flagOutput) == "" {
+		// A command-local flag may pick the renderer (a deprecated
+		// --format markdown means -o markdown); an explicit -o wins.
+		flagOutput = impliedOutput(cmd.Flags())
+	}
 	noColor, _ := cmd.Flags().GetBool("no-color")
 	tmpl, _ := cmd.Flags().GetString("template")
 

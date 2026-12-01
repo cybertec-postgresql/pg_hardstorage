@@ -148,22 +148,30 @@ func TestPointInTimeSinceFlagsShareTheGrammar(t *testing.T) {
 // cliConventions), which lists the commands in each style from the tree:
 //
 //   - --apply means the bare command is a dry run, so a command with
-//     --apply never also has --dry-run, and its help says it performs
+//     --apply never also SHOWS --dry-run, and its help says it performs
 //     the change.
 //   - --dry-run means the bare command acts (or asks for --yes).
 //
 // The tree has both styles and that is not unified here — renaming the
 // flags would break every script that uses them. What is ruled out is a
-// command carrying both: two spellings of "preview" with opposite
-// defaults.
+// command advertising both: two spellings of "preview" with opposite
+// defaults. An --apply command may accept a HIDDEN --dry-run that only
+// restates its default (explicitDryRunFlag); it must then refuse
+// --dry-run together with --apply.
 func TestMutatingCommandsFollowOneConfirmationRule(t *testing.T) {
 	root := cli.NewRoot()
 	applies, dryRuns := 0, 0
 	visit := func(c *cobra.Command, _ string) {
 		apply, dry := c.LocalFlags().Lookup("apply"), c.LocalFlags().Lookup("dry-run")
 		if apply != nil && dry != nil {
-			t.Errorf("%s carries both --apply and --dry-run; pick one: --apply for a sweep that "+
-				"previews by default, --dry-run for a command that acts by default", c.CommandPath())
+			if !dry.Hidden {
+				t.Errorf("%s shows both --apply and --dry-run; pick one: --apply for a sweep that "+
+					"previews by default, --dry-run for a command that acts by default", c.CommandPath())
+			}
+			if g := dry.Annotations["cobra_annotation_mutually_exclusive"]; len(g) == 0 || !strings.Contains(g[0], "apply") {
+				t.Errorf("%s accepts --dry-run next to --apply without refusing the pair "+
+					"(use explicitDryRunFlag)", c.CommandPath())
+			}
 		}
 		for _, f := range []*pflag.Flag{apply, dry} {
 			if f == nil {

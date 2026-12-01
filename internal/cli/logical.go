@@ -380,7 +380,7 @@ flushed before exit.`,
 	c.Flags().StringVar(&startLSN, "start-lsn", "",
 		"explicit start LSN (default: 0/0 — let the slot drive)")
 	DurationDaysVar(c.Flags(), &statusInterval, "status-interval", 10*time.Second,
-		"status-update cadence")
+		"how often to send a standby status update (confirmed LSN) to the walsender")
 	OffDurationVar(c.Flags(), &inactivityTimeout, "inactivity-timeout", 0,
 		"abort if no message arrives in this duration (0 or \"off\" = no watchdog; the stream then ends only on error or cancellation). Detects a STUCK connection, not a quiet publication: the walsender echoes each of our status updates with a keepalive, and a keepalive counts as a message — so a value at or above --status-interval never fires on a live but idle stream.")
 	return c

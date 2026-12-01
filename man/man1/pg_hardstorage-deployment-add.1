@@ -38,8 +38,8 @@ Add a new deployment to the config
 	rotate schedule expression
 
 .PP
-\fB--skip-probe\fP[=false]
-	don't connect to PG to validate the connection
+\fB--skip-preflight\fP[=false]
+	don't connect to PG to check the connection before saving the deployment (e.g. when PG is not up yet)
 
 .PP
 \fB--tenant\fP=""

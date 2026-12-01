@@ -32,16 +32,16 @@ pg_hardstorage deployment edit <name> [flags]
 ### Options
 
 ```
-      --connection string         libpq connection string
+      --connection string         new libpq connection string (unchanged if omitted; checked unless --skip-preflight)
   -h, --help                      help for edit
       --patroni-interval string   Patroni poll cadence (e.g. 5s)
       --patroni-slot string       physical replication slot name (single-slot mode)
       --patroni-url string        Patroni REST URL (e.g. http://patroni:8008); "" disables
-      --repo string               repository URL
+      --repo string               new repository URL (unchanged if omitted)
       --schedule-backup string    backup schedule expression
       --schedule-rotate string    rotate schedule expression
-      --skip-probe                don't connect to PG to validate the new connection
-      --tenant string             tenant scope
+      --skip-preflight            don't connect to PG to check the new connection before saving it
+      --tenant string             new tenant scope (unchanged if omitted)
 ```
 
 ### Options inherited from parent commands

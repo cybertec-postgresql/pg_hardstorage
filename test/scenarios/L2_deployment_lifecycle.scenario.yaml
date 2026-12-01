@@ -22,7 +22,7 @@ schema: pg_hardstorage.scenario.v1
 name: L2-deployment-lifecycle
 tier: L2
 description: |
-  list empty → add (with --skip-probe so we don't need a
+  list empty → add (with --skip-preflight so we don't need a
   live PG at the synthetic DSN) → list shows entry → edit
   schedule → list reflects → remove → list empty.
 
@@ -37,11 +37,11 @@ steps:
         - "list"
       expect_exit: 0
 
-  # 1. Add a synthetic deployment.  --skip-probe means we
+  # 1. Add a synthetic deployment.  --skip-preflight means we
   # don't connect to PG at registration time, so the
   # connection string can be a placeholder.  Real
   # operators rely on the probe; the runner uses
-  # --skip-probe to keep this scenario fast + decoupled
+  # --skip-preflight to keep this scenario fast + decoupled
   # from a specific test PG topology.
   - cli_run:
       args:
@@ -56,7 +56,7 @@ steps:
         - "every 12h"
         - "--schedule-rotate"
         - "daily_at 03:00"
-        - "--skip-probe"
+        - "--skip-preflight"
         - "--yes"
       expect_exit: 0
 
@@ -76,7 +76,7 @@ steps:
         - "l2-dep-synthetic"
         - "--schedule-backup"
         - "every 4h"
-        - "--skip-probe"
+        - "--skip-preflight"
       expect_exit: 0
 
   # 4. Negative edit: unknown deployment.
@@ -87,7 +87,7 @@ steps:
         - "no-such-deployment"
         - "--schedule-backup"
         - "every 1h"
-        - "--skip-probe"
+        - "--skip-preflight"
       expect_exit: 6
 
   # 5. Remove the entry.

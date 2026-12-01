@@ -41,12 +41,13 @@ Window:
             Default: now - 30 days.
   --until   same form. Default: now.
 
-Format:
-  --format json     (default) — JSON body, the v1 contract.
-  --format markdown — forensics-grade Markdown, GFM tables, with
-                      compliance-control hints next to each section
-                      (e.g. SOC 2 CC6.7, ISO 27001 A.8.13). The text
-                      renderer is the same when --output is text.
+Output formats:
+  -o text      compact summary (the default on a terminal).
+  -o json      JSON body, the v1 contract (the default off a terminal).
+  -o markdown  forensics-grade GFM Markdown report with
+               compliance-control hints next to each section
+               (e.g. SOC 2 CC6.7, ISO 27001 A.8.13)
+               (e.g. -o markdown > report.md).
 
 Sections are independently optional via --no-* flags so a fast
 dashboard run skips the expensive walks. Read-only by construction;
@@ -60,18 +61,17 @@ pg_hardstorage compliance report <url> [flags]
 
 ```
       --deployment string   restrict windowed sections to one deployment (repo-wide sections still cover everything)
-      --format string       output format for the report body: json | markdown (default "json")
   -h, --help                help for report
       --no-approvals        skip the approval-workflow section
       --no-backups          skip the backup-activity section
       --no-chain            skip the audit-chain section
       --no-chain-verify     keep the chain section's event/anchor counts but skip the (potentially expensive) full VerifyChain pass
       --no-encryption       skip the encryption-coverage section
-      --no-holds            skip the holds section
+      --no-holds            skip the legal-hold section
       --no-kek-lifecycle    skip the KEK-lifecycle section
       --no-replicas         skip the replica-completeness section
       --no-verification     skip the verification-coverage section
-      --no-worm             skip the WORM section
+      --no-worm             skip the WORM (object-lock retention) section
       --repo string         repository URL (positional <url> also accepted)
       --since string        window start: duration (24h, 30d) or RFC3339 timestamp; default = now - 30d
       --until string        window end: duration or RFC3339 timestamp; default = now

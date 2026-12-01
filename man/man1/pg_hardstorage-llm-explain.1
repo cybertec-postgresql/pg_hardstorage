@@ -19,7 +19,7 @@ Explain a CLI invocation in plain English
 .SH OPTIONS
 .PP
 \fB--endpoint\fP=""
-	provider endpoint
+	provider endpoint override (e.g. http://127.0.0.1:11434 for Ollama)
 
 .PP
 \fB-h\fP, \fB--help\fP[=false]
@@ -27,11 +27,11 @@ Explain a CLI invocation in plain English
 
 .PP
 \fB--model\fP=""
-	model id
+	model id override (provider-specific)
 
 .PP
 \fB--provider\fP=""
-	LLM provider
+	LLM provider override (default: env / config, else 'mock')
 
 
 .SH OPTIONS INHERITED FROM PARENT COMMANDS

@@ -333,7 +333,11 @@ verify.bundle_untrusted_signer (exit 9).`,
 			return runAuditVerifyBundle(cmd, args[0], format, trustedKeys, trustedFingerprints)
 		},
 	}
-	c.Flags().StringVar(&format, "format", "json", "output format: json | text")
+	// --format json|text duplicated -o/--output and was never read;
+	// it is kept as a deprecated spelling of -o json / -o text.
+	c.Flags().StringVar(&format, "format", "json", "deprecated: use -o json | -o text")
+	markFlagDeprecated(c.Flags(), "format", "use -o/--output instead")
+	setImpliedOutput(c.Flags(), "format", "json=json", "text=text")
 	c.Flags().StringArrayVar(&trustedKeys, "trusted-key", nil,
 		"PEM file with an ed25519 public key the bundle may be signed by (repeatable; replaces the default of this host's keyring key)")
 	c.Flags().StringArrayVar(&trustedFingerprints, "trusted-fingerprint", nil,

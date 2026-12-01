@@ -21,14 +21,16 @@ parent_backup_id into a chain forest, and (by default) computes
 per-node chunk-overlap metrics: how many chunks this backup
 contributes vs how many it shares with ancestors in the chain.
 
-Output formats:
-  --format json     (default) — JSON body; the v1 contract.
-  --format markdown — forensics-grade GFM with per-chain section,
-                      ASCII tree, per-node detail table, issues.
-  --format dot      — Graphviz DOT digraph. Pipe through
-                      `dot -Tsvg` or `dot -Tpng` to render.
-  --format tree     — pure ASCII tree (suitable for terminal
-                      output and pipe-to-grep workflows).
+Output formats (the global -o/--output):
+  -o text      the graph as an ASCII tree (the default on a terminal).
+  -o json      JSON body; the v1 contract (the default off a terminal).
+  -o markdown  forensics-grade GFM with per-chain section, ASCII
+               tree, per-node detail table, issues.
+
+  --layout dot      Graphviz DOT digraph instead of the tree (implies
+                    -o text). Pipe through `dot -Tsvg` or
+                    `dot -Tpng` to render.
+  --layout tree     the ASCII tree (the -o text default; implies -o text).
 
 Flags:
   --include-deleted     include soft-deleted manifests in the
@@ -47,9 +49,9 @@ pg_hardstorage backup graph <deployment> [flags]
 ### Options
 
 ```
-      --format string     output format: json | markdown | dot | tree (default "json")
   -h, --help              help for graph
       --include-deleted   include soft-deleted (tombstoned) manifests in the graph
+      --layout string     text layout of the graph: tree (ASCII) | dot (Graphviz DOT, pipe to dot -Tsvg); implies -o text unless -o is given (default "tree")
       --no-analysis       skip the chunk-overlap analysis pass (faster, less memory)
       --repo string       repository URL (required)
 ```

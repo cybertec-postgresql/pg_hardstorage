@@ -56,13 +56,16 @@ func TestRecoveryDrill_BadFormat(t *testing.T) {
 // TestRecoveryDrill_NegativeRTO
 func TestRecoveryDrill_NegativeRTO(t *testing.T) {
 	w := newReadWorld(t)
-	_, errb, exit := runCLI(t, "recovery", "drill", "db1",
-		"--repo", w.repoURL, "--rto-seconds", "-1", "-o", "json")
-	if exit != int(output.ExitMisuse) {
-		t.Errorf("exit = %d, want ExitMisuse", exit)
-	}
-	if !strings.Contains(errb, "usage.bad_flag") {
-		t.Errorf("expected usage.bad_flag:\n%s", errb)
+	for _, arg := range [][]string{{"--rto", "-1s"}, {"--rto-seconds", "-1"}} {
+		out, errb, exit := runCLI(t, append([]string{"recovery", "drill", "db1",
+			"--repo", w.repoURL, "-o", "json"}, arg...)...)
+		errb += out // flag-parse errors are rendered before the dispatcher routes stderr
+		if exit != int(output.ExitMisuse) {
+			t.Errorf("%v: exit = %d, want ExitMisuse", arg, exit)
+		}
+		if !strings.Contains(errb, "negative") {
+			t.Errorf("%v: expected a negative-value error:\n%s", arg, errb)
+		}
 	}
 }
 
@@ -176,7 +179,7 @@ func TestRecoveryDrill_RTOEstimateSurfaced(t *testing.T) {
 
 	stdout, _, exit := runCLI(t, "recovery", "drill", "db1",
 		"--repo", w.repoURL, "--skip-verify",
-		"--rto-seconds", "300", "-o", "json")
+		"--rto", "5m", "-o", "json")
 	if exit != int(output.ExitOK) {
 		t.Fatalf("exit = %d", exit)
 	}
@@ -217,7 +220,7 @@ func TestRecoveryDrill_MarkdownFormat(t *testing.T) {
 
 	stdout, _, exit := runCLI(t, "recovery", "drill", "db1",
 		"--repo", w.repoURL, "--skip-verify",
-		"--format", "markdown", "-o", "text")
+		"-o", "markdown")
 	if exit != int(output.ExitOK) {
 		t.Fatalf("exit = %d", exit)
 	}
@@ -245,8 +248,8 @@ func TestRecoveryDrill_HelpDiscoverable(t *testing.T) {
 		"--keep",
 		"--allow-skip-verify",
 		"--skip-verify",
-		"--rto-seconds",
-		"--format",
+		"--rto",
+		"-o markdown",
 	} {
 		if !strings.Contains(stdout, want) {
 			t.Errorf("recovery drill --help missing %q:\n%s", want, stdout)

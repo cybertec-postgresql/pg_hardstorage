@@ -22,10 +22,10 @@ pg_hardstorage approval list [flags]
 
 ```
   -h, --help            help for list
-      --op string       filter by op
+      --op string       only requests for this namespaced op (e.g. backup.delete, kms.shred)
       --repo string     repository URL (required)
       --status string   filter by status: pending|approved|expired|revoked
-      --tenant string   filter by tenant
+      --tenant string   only requests recorded for this tenant (exact match)
 ```
 
 ### Options inherited from parent commands

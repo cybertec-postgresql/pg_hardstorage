@@ -27,7 +27,7 @@ pg_hardstorage approval request [flags]
       --reason string              free-form reason for the destructive op
       --repo string                repository URL (required)
       --target string              target the destructive op will act on, exactly as that command names it (backup ID, repo URL, keyring dir) (required)
-      --tenant string              tenant scope
+      --tenant string              tenant the request is scoped to (recorded on the request)
       --threshold int              number of distinct approvals required (≥ 1, and ≥ the operator minimum PG_HARDSTORAGE_APPROVAL_MIN_THRESHOLD, default 2) (default 2)
       --ttl duration               how long this request stays approvable (default 24h0m0s)
 ```

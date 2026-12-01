@@ -41,12 +41,10 @@ Verify control:
 
 .PP
 Output:
-  The global -o/--output picks the encoding, as on every command: text
-  on a terminal, JSON (the v1 contract) off one or with -o json.
-  --format only picks the layout of the text report:
-    --format json     (default) — compact summary.
-    --format markdown — forensics-grade GFM rendering; use it with
-                        -o text (e.g. --format markdown -o text > drill.md).
+  -o text      compact summary (the default on a terminal).
+  -o json      JSON body, the v1 contract (the default off a terminal).
+  -o markdown  forensics-grade GFM Markdown report
+               (e.g. -o markdown > report.md).
 
 .PP
 The drill requires Docker on the operator host (for the sandbox).
@@ -62,10 +60,6 @@ For Docker-free runs, pass --skip-verify; the report's RTO actual
 .PP
 \fB--backup-id\fP=""
 	explicit backup ID to drill against (default: latest)
-
-.PP
-\fB--format\fP="json"
-	layout of the report when the output is text: json (compact summary) | markdown (full GFM report). It does not select JSON: -o/--output does, and -o json always emits the v1 JSON body
 
 .PP
 \fB-h\fP, \fB--help\fP[=false]
@@ -100,8 +94,8 @@ For Docker-free runs, pass --skip-verify; the report's RTO actual
 	repository URL (required)
 
 .PP
-\fB--rto-seconds\fP=0
-	RTO target in seconds for actual-vs-target comparison
+\fB--rto\fP=0
+	RTO target as a duration (e.g. 30m, 2h; 0 = none) to compare the drill's actual restore time against
 
 .PP
 \fB--skip-verify\fP[=false]

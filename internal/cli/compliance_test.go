@@ -233,7 +233,7 @@ func TestCompliance_MarkdownFormat(t *testing.T) {
 	commitVerifiableBackup(t, w, "db1", 0, []byte("a"))
 
 	stdout, _, exit := runCLI(t, "compliance", "report",
-		"--repo", w.repoURL, "--format", "markdown", "-o", "text")
+		"--repo", w.repoURL, "-o", "markdown")
 	if exit != int(output.ExitOK) {
 		t.Fatalf("exit = %d\n%s", exit, stdout)
 	}
@@ -247,6 +247,25 @@ func TestCompliance_MarkdownFormat(t *testing.T) {
 	} {
 		if !strings.Contains(stdout, want) {
 			t.Errorf("Markdown output missing %q:\n%s", want, stdout)
+		}
+	}
+
+	// The deprecated --format markdown still works: alone it means
+	// -o markdown, with -o text it switches the text view to the
+	// report, and its notice goes to stderr, not into the output.
+	for _, args := range [][]string{
+		{"--format", "markdown"},
+		{"--format", "markdown", "-o", "text"},
+	} {
+		stdout, stderr, exit := runCLI(t, append([]string{"compliance", "report", "--repo", w.repoURL}, args...)...)
+		if exit != int(output.ExitOK) {
+			t.Fatalf("%v: exit = %d\n%s", args, exit, stderr)
+		}
+		if !strings.Contains(stdout, "## Backup activity") || strings.Contains(stdout, "deprecated") {
+			t.Errorf("%v: want the Markdown report on stdout, got:\n%s", args, stdout)
+		}
+		if !strings.Contains(stderr, "Flag --format has been deprecated") {
+			t.Errorf("%v: no deprecation notice on stderr:\n%s", args, stderr)
 		}
 	}
 
@@ -320,7 +339,7 @@ func TestCompliance_HelpDiscoverable(t *testing.T) {
 	for _, want := range []string{
 		"--since",
 		"--until",
-		"--format",
+		"-o markdown",
 		"--deployment",
 		"--no-backups",
 		"--no-chain-verify",

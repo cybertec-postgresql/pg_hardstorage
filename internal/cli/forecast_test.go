@@ -370,7 +370,7 @@ func TestForecast_MarkdownFormat(t *testing.T) {
 	commitForecastBackup(t, w, "db1", now.Add(-1*24*time.Hour), 1<<30)
 
 	stdout, _, exit := runCLI(t, "forecast",
-		"--repo", w.repoURL, "--format", "markdown", "-o", "text")
+		"--repo", w.repoURL, "-o", "markdown")
 	if exit != int(output.ExitOK) {
 		t.Fatalf("exit = %d\n%s", exit, stdout)
 	}
@@ -398,7 +398,7 @@ func TestForecast_MarkdownFormat(t *testing.T) {
 	}
 }
 
-// TestForecast_TextFormat_Compact: -o text without --format markdown
+// TestForecast_TextFormat_Compact: -o text (the Markdown report is -o markdown)
 // returns a compact summary.
 func TestForecast_TextFormat_Compact(t *testing.T) {
 	w := newReadWorld(t)
@@ -445,7 +445,7 @@ func TestForecast_HelpDiscoverable(t *testing.T) {
 		"--price-per-gb-month",
 		"--pricing-model",
 		"--currency",
-		"--format",
+		"-o markdown",
 		"--no-fleet",
 		"--no-anomalies",
 		"--deployment",

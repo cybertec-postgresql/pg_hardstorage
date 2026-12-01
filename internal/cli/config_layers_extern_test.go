@@ -51,7 +51,7 @@ func TestConfigWriteBack_PersistsOnlyTheMainFile(t *testing.T) {
 	_, mainPath, _ := layeredConfig(t)
 	_, errb, exit := runCmd(t, "deployment", "add", "newdb",
 		"--connection", "postgres://x@h/db", "--repo", "file:///tmp/x",
-		"--skip-probe", "-o", "json")
+		"--skip-preflight", "-o", "json")
 	if exit != 0 {
 		t.Fatalf("deployment add: exit %d\n%s", exit, errb)
 	}
@@ -147,7 +147,7 @@ func TestConfigFlag_EditCreatesExplicitFile(t *testing.T) {
 	target := filepath.Join(t.TempDir(), "staging.yaml")
 	_, errb, exit := runCmd(t, "deployment", "add", "db1", "-c", target,
 		"--connection", "postgres://x@h/db", "--repo", "file:///tmp/x",
-		"--skip-probe", "-o", "json")
+		"--skip-preflight", "-o", "json")
 	if exit != 0 {
 		t.Fatalf("deployment add -c <new file>: exit %d\n%s", exit, errb)
 	}

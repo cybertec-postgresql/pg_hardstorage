@@ -200,6 +200,18 @@ live manifest. List operations filter tombstoned IDs; reads return
 them. This makes retention reversible up until the next GC, and means
 a misset flag never silently destroys data.
 
+To find and restore soft-deleted backups before that:
+
+```sh
+pg_hardstorage list db1 --repo ... --only-deleted
+pg_hardstorage backup undelete db1 <id> [<id> ...] --repo ... --check-chunks
+```
+
+`--check-chunks` checks that every chunk of every named backup is still
+present before undeleting any of them, so a multi-ID undelete refuses
+as a whole if `repo gc` already reclaimed part of one; add
+`--skip-missing` to undelete the intact ones and report the rest.
+
 ### Safety net
 
 The newest manifest is **always** kept regardless of policy output.
@@ -393,7 +405,9 @@ Long-running. Connects with `replication=database`, runs
 `START_REPLICATION SLOT pg_hardstorage_db1 PHYSICAL`, assembles
 16 MiB WAL segments in memory, chunks each through the CAS, commits
 a per-segment manifest atomically. Sends `Standby Status Update`
-keepalives every 5 seconds.
+keepalives every 10 seconds (`--status-interval`). When the
+connection drops it reconnects on its own, backing off from 1 s and
+doubling up to `--max-reconnect-backoff` (default 30 s).
 
 The slot is created on first run (`CREATE_REPLICATION_SLOT
 pg_hardstorage_db1 PHYSICAL RESERVE_WAL`). It is treated as

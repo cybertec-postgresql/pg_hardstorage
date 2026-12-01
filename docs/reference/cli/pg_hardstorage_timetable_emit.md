@@ -61,7 +61,7 @@ pg_hardstorage timetable emit [flags]
 ### Options
 
 ```
-      --apply                  actually install the jobs into pg_timetable (requires --pg-connection)
+      --apply                  actually install the jobs into pg_timetable (requires --pg-connection; default: print them only)
       --binary string          path to the pg_hardstorage binary the scheduled jobs invoke (default "pg_hardstorage")
       --deployment string      deployment name (required for per-deployment jobs: wal audit, wal prune, anomaly check)
       --exclude string         comma-separated job names (without prefix) to exclude

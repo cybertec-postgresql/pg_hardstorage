@@ -21,10 +21,10 @@ pg_hardstorage llm explain <command-line> [flags]
 ### Options
 
 ```
-      --endpoint string   provider endpoint
+      --endpoint string   provider endpoint override (e.g. http://127.0.0.1:11434 for Ollama)
   -h, --help              help for explain
-      --model string      model id
-      --provider string   LLM provider
+      --model string      model id override (provider-specific)
+      --provider string   LLM provider override (default: env / config, else 'mock')
 ```
 
 ### Options inherited from parent commands

@@ -530,9 +530,9 @@ func newLlmExplainCmd() *cobra.Command {
 			})
 		},
 	}
-	c.Flags().StringVar(&provider, "provider", "", "LLM provider")
-	c.Flags().StringVar(&endpoint, "endpoint", "", "provider endpoint")
-	c.Flags().StringVar(&model, "model", "", "model id")
+	c.Flags().StringVar(&provider, "provider", "", "LLM provider override (default: env / config, else 'mock')")
+	c.Flags().StringVar(&endpoint, "endpoint", "", "provider endpoint override (e.g. http://127.0.0.1:11434 for Ollama)")
+	c.Flags().StringVar(&model, "model", "", "model id override (provider-specific)")
 	return c
 }
 

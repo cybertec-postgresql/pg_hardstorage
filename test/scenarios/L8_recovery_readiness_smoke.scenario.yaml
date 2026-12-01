@@ -45,9 +45,8 @@ steps:
       deployment: l8-recovery-readiness
       name: backup_2
 
-  # Default-flags readiness probe.  Default --format is
-  # json (per the help); the operator-readable markdown
-  # variant ships under --format markdown.
+  # Default-flags readiness probe.  The operator-readable
+  # Markdown report is -o markdown.
   - cli_run:
       args:
         - "recovery"

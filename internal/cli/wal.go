@@ -1326,7 +1326,7 @@ Resume LSN is determined automatically:
 		"abort the stream if no message arrives in this duration (0 = streaming default of 5 minutes, which tolerates PG's default wal_sender_timeout=60s with a 10× margin). \"off\" disables the client-side watchdog; required when the source PG has wal_sender_timeout=0 (issue #12)")
 	c.Flags().BoolVar(&opts.noInactivityTimeout, "no-inactivity-timeout", false,
 		"same as --inactivity-timeout off")
-	_ = c.Flags().MarkDeprecated("no-inactivity-timeout", "use --inactivity-timeout off instead")
+	markFlagDeprecated(c.Flags(), "no-inactivity-timeout", "use --inactivity-timeout off instead")
 	c.Flags().BoolVar(&opts.once, "once", false,
 		"exit after the first segment commits (useful for testing)")
 	c.Flags().BoolVar(&opts.skipPreflight, "skip-preflight", false,

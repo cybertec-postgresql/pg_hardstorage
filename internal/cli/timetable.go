@@ -204,7 +204,8 @@ starting point operators adapt.`,
 	c.Flags().StringVar(&binary, "binary", "pg_hardstorage",
 		"path to the pg_hardstorage binary the scheduled jobs invoke")
 	c.Flags().BoolVar(&apply, "apply", false,
-		"actually install the jobs into pg_timetable (requires --pg-connection)")
+		"actually install the jobs into pg_timetable (requires --pg-connection; default: print them only)")
+	explicitDryRunFlag(c)
 	c.Flags().StringVar(&pgConn, "pg-connection", "",
 		"libpq DSN for the pg_timetable installation (required with --apply)")
 	c.Flags().BoolVar(&replace, "replace", true,

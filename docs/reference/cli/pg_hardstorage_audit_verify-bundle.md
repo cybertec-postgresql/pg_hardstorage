@@ -42,7 +42,6 @@ pg_hardstorage audit verify-bundle <path> [flags]
 ### Options
 
 ```
-      --format string                     output format: json | text (default "json")
   -h, --help                              help for verify-bundle
       --trusted-fingerprint stringArray   hex SHA-256 fingerprint (full, or the 16-char prefix the manifest prints) of a trusted signing key (repeatable)
       --trusted-key stringArray           PEM file with an ed25519 public key the bundle may be signed by (repeatable; replaces the default of this host's keyring key)

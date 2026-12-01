@@ -23,7 +23,7 @@ pg_hardstorage approval revoke <request-id> [flags]
 ```
       --by string       operator-readable revoker ID (lands in audit chain)
   -h, --help            help for revoke
-      --reason string   free-form reason
+      --reason string   free-form reason for the revocation (lands in the audit chain)
       --repo string     repository URL (required)
 ```
 

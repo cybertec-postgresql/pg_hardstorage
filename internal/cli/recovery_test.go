@@ -149,14 +149,14 @@ func TestRecoveryReadiness_RPOMissedTarget(t *testing.T) {
 
 	// Backup is roughly 1h old; RPO target 1s → not met.
 	_, errb, exit := runCLI(t, "recovery", "readiness", "db1",
-		"--repo", w.repoURL, "--rpo-seconds", "1", "-o", "json")
+		"--repo", w.repoURL, "--rpo", "1s", "-o", "json")
 	if exit != int(output.ExitOK) {
 		t.Fatalf("exit = %d (recovery readiness still emits OK; status only reflected in body)\n%s",
 			exit, errb)
 	}
 	// Body decode is fine; status should be not_ready.
 	stdout, _, _ := runCLI(t, "recovery", "readiness", "db1",
-		"--repo", w.repoURL, "--rpo-seconds", "1", "-o", "json")
+		"--repo", w.repoURL, "--rpo", "1s", "-o", "json")
 	var view readinessView
 	bodyOf(t, stdout, &view)
 	if view.OverallStatus != "not_ready" {
@@ -240,7 +240,7 @@ func TestRecoveryReadiness_MarkdownFormat(t *testing.T) {
 	commitVerifiableBackup(t, w, "db1", 0, []byte("payload"))
 
 	stdout, _, exit := runCLI(t, "recovery", "readiness", "db1",
-		"--repo", w.repoURL, "--format", "markdown", "-o", "text")
+		"--repo", w.repoURL, "-o", "markdown")
 	if exit != int(output.ExitOK) {
 		t.Fatalf("exit = %d\n%s", exit, stdout)
 	}
@@ -356,7 +356,7 @@ func TestRecoveryWindows_MarkdownFormat(t *testing.T) {
 	commitVerifiableBackup(t, w, "db1", 0, []byte("a"))
 
 	stdout, _, exit := runCLI(t, "recovery", "windows", "db1",
-		"--repo", w.repoURL, "--format", "markdown", "-o", "text")
+		"--repo", w.repoURL, "-o", "markdown")
 	if exit != int(output.ExitOK) {
 		t.Fatalf("exit = %d", exit)
 	}
@@ -393,9 +393,9 @@ func TestRecovery_HelpDiscoverable(t *testing.T) {
 	}
 	stdout, _, _ = runCLI(t, "recovery", "readiness", "--help")
 	for _, want := range []string{
-		"--rpo-seconds", "--rto-seconds", "--assumed-throughput",
+		"--rpo", "--rto", "--assumed-throughput",
 		"--no-verification", "--no-encryption", "--no-wal",
-		"--format", "--staleness",
+		"-o markdown", "--staleness",
 	} {
 		if !strings.Contains(stdout, want) {
 			t.Errorf("recovery readiness --help missing %q:\n%s", want, stdout)
@@ -403,7 +403,7 @@ func TestRecovery_HelpDiscoverable(t *testing.T) {
 	}
 	stdout, _, _ = runCLI(t, "recovery", "windows", "--help")
 	for _, want := range []string{
-		"--include-older-than", "--format",
+		"--include-older-than", "-o markdown",
 	} {
 		if !strings.Contains(stdout, want) {
 			t.Errorf("recovery windows --help missing %q:\n%s", want, stdout)
@@ -444,17 +444,19 @@ func TestRecovery_RTOEstimateAtDefaultThroughput(t *testing.T) {
 	}
 }
 
-// TestRecovery_NegativeFlags_Refused: --rpo-seconds < 0 / --rto-seconds < 0 refused.
+// TestRecovery_NegativeFlags_Refused: a negative --rpo / --rto (or the
+// deprecated --rpo-seconds / --rto-seconds) is refused.
 func TestRecovery_NegativeFlags_Refused(t *testing.T) {
 	w := newReadWorld(t)
-	for _, flag := range []string{"--rpo-seconds", "--rto-seconds"} {
-		_, errb, exit := runCLI(t, "recovery", "readiness", "db1",
-			"--repo", w.repoURL, flag, "-1", "-o", "json")
+	for _, arg := range [][]string{{"--rpo", "-1s"}, {"--rto", "-1m"}, {"--rpo-seconds", "-1"}, {"--rto-seconds", "-1"}} {
+		out, errb, exit := runCLI(t, "recovery", "readiness", "db1",
+			"--repo", w.repoURL, "-o", "json", arg[0], arg[1])
+		errb += out // flag-parse errors are rendered before the dispatcher routes stderr
 		if exit != int(output.ExitMisuse) {
-			t.Errorf("flag %q: exit = %d, want ExitMisuse", flag, exit)
+			t.Errorf("flag %v: exit = %d, want ExitMisuse", arg, exit)
 		}
-		if !strings.Contains(errb, "usage.bad_flag") {
-			t.Errorf("flag %q: expected usage.bad_flag", flag)
+		if !strings.Contains(errb, "usage.") {
+			t.Errorf("flag %v: expected a usage error:\n%s", arg, errb)
 		}
 	}
 	_ = time.Now() // keep import

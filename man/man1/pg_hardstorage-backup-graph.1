@@ -19,14 +19,17 @@ per-node chunk-overlap metrics: how many chunks this backup
 contributes vs how many it shares with ancestors in the chain.
 
 .PP
-Output formats:
-  --format json     (default) — JSON body; the v1 contract.
-  --format markdown — forensics-grade GFM with per-chain section,
-                      ASCII tree, per-node detail table, issues.
-  --format dot      — Graphviz DOT digraph. Pipe through
-                      \fBdot -Tsvg\fR or \fBdot -Tpng\fR to render.
-  --format tree     — pure ASCII tree (suitable for terminal
-                      output and pipe-to-grep workflows).
+Output formats (the global -o/--output):
+  -o text      the graph as an ASCII tree (the default on a terminal).
+  -o json      JSON body; the v1 contract (the default off a terminal).
+  -o markdown  forensics-grade GFM with per-chain section, ASCII
+               tree, per-node detail table, issues.
+
+.PP
+--layout dot      Graphviz DOT digraph instead of the tree (implies
+                    -o text). Pipe through \fBdot -Tsvg\fR or
+                    \fBdot -Tpng\fR to render.
+  --layout tree     the ASCII tree (the -o text default; implies -o text).
 
 .PP
 Flags:
@@ -43,16 +46,16 @@ Read-only; safe at any cadence.
 
 .SH OPTIONS
 .PP
-\fB--format\fP="json"
-	output format: json | markdown | dot | tree
-
-.PP
 \fB-h\fP, \fB--help\fP[=false]
 	help for graph
 
 .PP
 \fB--include-deleted\fP[=false]
 	include soft-deleted (tombstoned) manifests in the graph
+
+.PP
+\fB--layout\fP="tree"
+	text layout of the graph: tree (ASCII) | dot (Graphviz DOT, pipe to dot -Tsvg); implies -o text unless -o is given
 
 .PP
 \fB--no-analysis\fP[=false]

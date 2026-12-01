@@ -105,6 +105,7 @@ only. See ` + "`" + `pg_hardstorage approval` + "`" + `.`,
 		"repository URL — must already exist (positional <url> is also accepted)")
 	c.Flags().BoolVar(&apply, "apply", false,
 		"actually delete the orphan chunks (default: dry-run)")
+	explicitDryRunFlag(c)
 	c.Flags().StringVar(&requireApproval, "require-approval", "",
 		"approval request ID that must be in approved state for repo.gc + this URL (n-of-m gate; --apply only)")
 	// Day-aware for the same reason as wal prune's twin flag: the two

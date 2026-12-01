@@ -26,7 +26,7 @@ pg_hardstorage deployment add <name> [flags]
       --repo string              repository URL (required)
       --schedule-backup string   backup schedule expression (default "every 6h")
       --schedule-rotate string   rotate schedule expression (default "daily_at 04:00")
-      --skip-probe               don't connect to PG to validate the connection
+      --skip-preflight           don't connect to PG to check the connection before saving the deployment (e.g. when PG is not up yet)
       --tenant string            tenant scope (default: default)
       --yes                      replace an existing deployment with the same name without confirmation
 ```

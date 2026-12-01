@@ -273,10 +273,10 @@ func newJitListCmd() *cobra.Command {
 	}
 	c.Flags().StringVar(&repoURL, "repo", "", "repository URL (required)")
 	_ = c.MarkFlagRequired("repo")
-	c.Flags().StringVar(&principal, "principal", "", "filter by principal")
+	c.Flags().StringVar(&principal, "principal", "", "only tokens issued to this principal (exact match)")
 	c.Flags().StringVar(&statusF, "status", "",
 		"filter by status: active | not_yet_active | expired | revoked")
-	c.Flags().StringVar(&tenant, "tenant", "", "filter by tenant")
+	c.Flags().StringVar(&tenant, "tenant", "", "only tokens scoped to this tenant (exact match)")
 	return c
 }
 

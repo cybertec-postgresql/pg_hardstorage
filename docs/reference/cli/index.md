@@ -19,8 +19,8 @@ generated from the Cobra command tree on every
 ### Previewing and confirming a change
 
 Commands that change or delete data come in three styles. Which one a
-command uses is fixed by its flags, and no command carries both
-`--apply` and `--dry-run`:
+command uses is fixed by its flags, and no command shows both
+`--apply` and `--dry-run` in its `--help`:
 
 | Flags | Bare invocation | To act | Commands |
 | --- | --- | --- | --- |
@@ -30,14 +30,19 @@ command uses is fixed by its flags, and no command carries both
 
 So `--apply` always means "the default was a dry run", and
 `--dry-run` always means "the default acts, or asks first".
+The `--apply` commands also accept `--dry-run`, which only states
+their default. It is not listed in their `--help`, and giving it
+together with `--apply` is refused (exit 2). A script can
+therefore pass `--dry-run` for a preview on any of these commands.
+`--yes` is never a synonym for `--apply`.
 
 ### Output
 
-`-o/--output` selects the encoding on every command: text on a
-terminal, JSON off one. On the report commands below, `--format`
-selects only the layout of the text report (`json` = compact
-summary, `markdown` = full report); `-o json` emits the JSON body
-whatever `--format` says.
+`-o/--output` selects the output format on every command: text on a
+terminal, JSON off one. On the report commands below, `-o text` is
+a compact summary, `-o markdown` the full Markdown report and
+`-o json` the JSON body. Their old `--format json|markdown` is a
+deprecated, hidden spelling (`--format markdown` = `-o markdown`).
 
 `backup graph`, `compliance report`, `forecast`, `recovery drill`, `recovery drill history`, `recovery readiness`, `recovery windows`, `repo replicate verify`
 

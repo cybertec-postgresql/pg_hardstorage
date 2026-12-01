@@ -412,7 +412,7 @@ Required flags:
 	c.Flags().StringVar(&hash, "hash", "",
 		"subject hash (SHA-256 hex of canonical bytes; required)")
 	_ = c.MarkFlagRequired("hash")
-	c.Flags().StringVar(&rosterID, "roster", "", "roster ID (required)")
+	c.Flags().StringVar(&rosterID, "roster", "", "ID of the signer roster to sign under (see threshold roster list) (required)")
 	_ = c.MarkFlagRequired("roster")
 	c.Flags().StringVar(&as, "as", "",
 		"sign as a specific roster member (defaults to the unique member matching the local key)")

@@ -22,10 +22,10 @@ pg_hardstorage jit list [flags]
 
 ```
   -h, --help               help for list
-      --principal string   filter by principal
+      --principal string   only tokens issued to this principal (exact match)
       --repo string        repository URL (required)
       --status string      filter by status: active | not_yet_active | expired | revoked
-      --tenant string      filter by tenant
+      --tenant string      only tokens scoped to this tenant (exact match)
 ```
 
 ### Options inherited from parent commands

@@ -40,12 +40,10 @@ Verify control:
                         the restore-only result.
 
 Output:
-  The global -o/--output picks the encoding, as on every command: text
-  on a terminal, JSON (the v1 contract) off one or with -o json.
-  --format only picks the layout of the text report:
-    --format json     (default) — compact summary.
-    --format markdown — forensics-grade GFM rendering; use it with
-                        -o text (e.g. --format markdown -o text > drill.md).
+  -o text      compact summary (the default on a terminal).
+  -o json      JSON body, the v1 contract (the default off a terminal).
+  -o markdown  forensics-grade GFM Markdown report
+               (e.g. -o markdown > report.md).
 
 The drill requires Docker on the operator host (for the sandbox).
 For Docker-free runs, pass --skip-verify; the report's RTO actual
@@ -60,7 +58,6 @@ pg_hardstorage recovery drill <deployment> [flags]
 ```
       --allow-skip-verify                accept a Partial verdict when pg_verifybackup skips
       --backup-id string                 explicit backup ID to drill against (default: latest)
-      --format string                    layout of the report when the output is text: json (compact summary) | markdown (full GFM report). It does not select JSON: -o/--output does, and -o json always emits the v1 JSON body (default "json")
   -h, --help                             help for drill
       --image string                     override 'postgres:<major>' sandbox image (air-gapped)
       --keep                             keep the temporary target dir after the drill (for inspection)
@@ -69,7 +66,7 @@ pg_hardstorage recovery drill <deployment> [flags]
       --operator string                  record the operator identity in the history entry (free-form; cron jobs typically pass scheduler:<task-id>)
       --pg-major string                  override sandbox PG major version (default: derive from manifest)
       --repo string                      repository URL (required)
-      --rto-seconds int                  RTO target in seconds for actual-vs-target comparison
+      --rto duration                     RTO target as a duration (e.g. 30m, 2h; 0 = none) to compare the drill's actual restore time against
       --skip-verify                      don't run the sandbox verify at all (Docker-free run)
       --tablespace-mapping stringArray   redirect a tablespace: --tablespace-mapping=<old-abs-path>=<new-abs-path> (repeatable). Required when the backup has non-default tablespaces: without it they would be restored to their original absolute paths, overwriting live data on the source host. The mapped dirs are drill scratch: mounted into the verify sandbox at the same path and removed (or, if they pre-existed, emptied) at teardown unless --keep
       --tablespace-mapping-all string    redirect EVERY non-default tablespace under one absolute scratch directory: tablespace <oid> goes to <dir>/<oid> (pgBackRest's --tablespace-map-all), including tablespaces added after the drill was scheduled. An explicit --tablespace-mapping for a tablespace wins. The per-tablespace dirs are drill scratch, cleaned like mapped dirs

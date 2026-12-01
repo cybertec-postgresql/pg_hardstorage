@@ -31,8 +31,10 @@ The --include-older-than flag bounds the walk: useful for
 "show me windows from the last 30 days".
 
 Output formats:
-  --format json     (default) — JSON body, the v1 contract.
-  --format markdown — forensics-grade GFM Markdown rendering.
+  -o text      compact summary (the default on a terminal).
+  -o json      JSON body, the v1 contract (the default off a terminal).
+  -o markdown  forensics-grade GFM Markdown report
+               (e.g. -o markdown > report.md).
 
 Read-only; safe at any cadence.
 
@@ -43,7 +45,6 @@ pg_hardstorage recovery windows <deployment> [flags]
 ### Options
 
 ```
-      --format string               output format for the report body: json | markdown (default "json")
   -h, --help                        help for windows
       --include-older-than string   limit the walk to backups within this duration (e.g. 30d, 90d); empty = all
       --repo string                 repository URL (required)

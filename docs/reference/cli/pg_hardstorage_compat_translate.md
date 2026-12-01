@@ -24,16 +24,16 @@ is emitted as a YAML comment with a stderr summary so the
 operator can review.
 
 ```
-pg_hardstorage compat translate --from <tool> <config-path> [--out-file <path>] [flags]
+pg_hardstorage compat translate --from <tool> <config-path> [--out <path>] [flags]
 ```
 
 ### Options
 
 ```
-      --force             overwrite an existing output file
-      --from string       source tool: pgbackrest|barman|walg (required)
-  -h, --help              help for translate
-      --out-file string   write the rendered YAML to this path (default: stdout)
+      --force         overwrite an existing output file
+      --from string   source tool: pgbackrest|barman|walg (required)
+  -h, --help          help for translate
+      --out string    write the rendered YAML to this path (default: stdout)
 ```
 
 ### Options inherited from parent commands

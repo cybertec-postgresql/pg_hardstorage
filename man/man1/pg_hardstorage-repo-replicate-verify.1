@@ -34,8 +34,10 @@ already exist.
 
 .PP
 Output formats:
-  --format json     (default) — JSON body, the v1 contract.
-  --format markdown — forensics-grade GFM rendering.
+  -o text      compact summary (the default on a terminal).
+  -o json      JSON body, the v1 contract (the default off a terminal).
+  -o markdown  forensics-grade GFM Markdown report
+               (e.g. -o markdown > report.md).
 
 .PP
 Exit-code mapping:
@@ -53,10 +55,6 @@ Exit-code mapping:
 .PP
 \fB--deployment\fP=""
 	restrict the walk to one deployment (default: all)
-
-.PP
-\fB--format\fP="json"
-	output format: json | markdown
 
 .PP
 \fB--from\fP=""

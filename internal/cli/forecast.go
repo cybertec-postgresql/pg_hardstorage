@@ -75,9 +75,10 @@ Cost projection (opt-in):
                               in the report for transparency.
 
 Output formats:
-  --format json     (default) — JSON body, the v1 contract.
-  --format markdown — forensics-grade GFM Markdown rendering.
-                      Same shape as compliance report.
+  -o text      compact summary (the default on a terminal).
+  -o json      JSON body, the v1 contract (the default off a terminal).
+  -o markdown  forensics-grade GFM Markdown report
+               (e.g. -o markdown > report.md).
 
 Skip flags:
   --no-fleet        suppress the fleet rollup
@@ -124,10 +125,9 @@ at any cadence.`,
 		"currency label for the cost section")
 	c.Flags().StringVar(&pricingModel, "pricing-model", "",
 		"free-form pricing-model label (e.g. s3-standard) recorded in the cost section")
-	c.Flags().StringVar(&format, "format", "json",
-		"output format for the report body: json | markdown")
-	c.Flags().BoolVar(&skipFleet, "no-fleet", false, "skip the fleet rollup")
-	c.Flags().BoolVar(&skipAnomalies, "no-anomalies", false, "skip anomaly detection")
+	deprecatedReportFormatFlag(c.Flags(), &format)
+	c.Flags().BoolVar(&skipFleet, "no-fleet", false, "skip the fleet-wide rollup across all deployments")
+	c.Flags().BoolVar(&skipAnomalies, "no-anomalies", false, "skip the growth-anomaly pass (sudden growth-rate changes)")
 	return c
 }
 
@@ -253,6 +253,12 @@ func (b forecastReportBody) MarshalJSON() ([]byte, error) {
 	return stdjson.Marshal(b.Report)
 }
 
+// WriteMarkdown renders the full Markdown report; the markdown renderer
+// uses it for `-o markdown`.
+func (b forecastReportBody) WriteMarkdown(w io.Writer) error {
+	return forecast.RenderMarkdown(w, b.Report)
+}
+
 // WriteText renders the forecast report to w, choosing the markdown variant
 // when format is "markdown" and the compact summary otherwise.
 func (b forecastReportBody) WriteText(w io.Writer) error {
@@ -263,8 +269,8 @@ func (b forecastReportBody) WriteText(w io.Writer) error {
 }
 
 // writeForecastSummary renders the compact "single-screen"
-// overview for `--format json -o text` (the default + text combo).
-// Markdown is reserved for `--format markdown`.
+// overview for `-o text` (the default on a terminal).
+// Markdown is reserved for `-o markdown`.
 func writeForecastSummary(w io.Writer, r *forecast.Report) error {
 	bw := &strings.Builder{}
 	fmt.Fprintf(bw, "forecast — %s\n", r.URL)
@@ -331,7 +337,7 @@ func writeForecastSummary(w io.Writer, r *forecast.Report) error {
 		}
 	}
 	fmt.Fprintln(bw)
-	fmt.Fprintln(bw, "Use --format markdown for the full report (per-deployment tables, methodology notes).")
+	fmt.Fprintln(bw, "Use -o markdown for the full report (per-deployment tables, methodology notes).")
 	_, err := io.WriteString(w, strings.TrimRight(bw.String(), "\n"))
 	return err
 }

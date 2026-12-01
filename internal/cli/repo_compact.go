@@ -62,5 +62,6 @@ engine ships.`,
 		"repository URL — must already exist (positional <url> is also accepted)")
 	c.Flags().BoolVar(&apply, "apply", false,
 		"actually rewrite chunks into pack files (default: dry-run)")
+	explicitDryRunFlag(c)
 	return c
 }

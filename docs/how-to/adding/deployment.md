@@ -40,7 +40,7 @@ pg_hardstorage deployment add db1 \
 ✓ Deployment "db1" added
 ```
 
-The CLI runs a connection probe by default; pass `--skip-probe`
+The CLI checks the connection by default; pass `--skip-preflight`
 when adding a deployment whose PG instance isn't online yet
 (common in IaC bring-up flows).
 

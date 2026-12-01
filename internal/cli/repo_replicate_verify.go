@@ -67,8 +67,10 @@ Read-only against both repos.  Both ` + "`--from`" + ` and ` + "`--to`" + ` MUST
 already exist.
 
 Output formats:
-  --format json     (default) — JSON body, the v1 contract.
-  --format markdown — forensics-grade GFM rendering.
+  -o text      compact summary (the default on a terminal).
+  -o json      JSON body, the v1 contract (the default off a terminal).
+  -o markdown  forensics-grade GFM Markdown report
+               (e.g. -o markdown > report.md).
 
 Exit-code mapping:
   0  — verdict=consistent
@@ -97,8 +99,7 @@ Exit-code mapping:
 		"also verify wal/<deployment>/... segment manifests")
 	c.Flags().BoolVar(&deep, "deep", false,
 		"fetch + byte-compare both sides (catches same-size drift; slow)")
-	c.Flags().StringVar(&format, "format", "json",
-		"output format: json | markdown")
+	deprecatedReportFormatFlag(c.Flags(), &format)
 	return c
 }
 
@@ -197,6 +198,12 @@ func (b replicateVerifyBody) MarshalJSON() ([]byte, error) {
 	return stdjson.Marshal(b.Result)
 }
 
+// WriteMarkdown renders the full Markdown report; the markdown renderer
+// uses it for `-o markdown`.
+func (b replicateVerifyBody) WriteMarkdown(w io.Writer) error {
+	return writeReplicateVerifyMarkdown(w, b.Result)
+}
+
 // WriteText renders the verification report to w, choosing markdown when
 // format is "markdown" and the compact summary otherwise.
 func (b replicateVerifyBody) WriteText(w io.Writer) error {
@@ -286,7 +293,7 @@ func writeReplicateVerifyMarkdown(w io.Writer, r *repo.ReplicateVerifyResult) er
 }
 
 // writeReplicateVerifyCompact renders the compact human-readable
-// view for `-o text` without --format markdown.
+// view for `-o text` (the Markdown report is -o markdown).
 func writeReplicateVerifyCompact(w io.Writer, r *repo.ReplicateVerifyResult) error {
 	bw := &strings.Builder{}
 	icon := "✓"
@@ -336,7 +343,7 @@ func writeReplicateVerifyCompact(w io.Writer, r *repo.ReplicateVerifyResult) err
 		}
 	}
 	fmt.Fprintln(bw)
-	fmt.Fprintln(bw, "Use --format markdown for the full report.")
+	fmt.Fprintln(bw, "Use -o markdown for the full report.")
 	_, err := io.WriteString(w, strings.TrimRight(bw.String(), "\n"))
 	return err
 }

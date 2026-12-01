@@ -27,6 +27,12 @@ func TestRenamedFlags_OldSpellingStillWorks(t *testing.T) {
 		{[]string{"dsa", "locate"}, "--window-to", "2024-02-01", "until"},
 		{[]string{"restore"}, "--verify-restore", "off", "start-check"},
 		{[]string{"timetravel", "cleanup"}, "--remove-targets", "", "remove-target"},
+		{[]string{"compat", "translate"}, "--out-file", "/tmp/x.yaml", "out"},
+		{[]string{"deployment", "add"}, "--skip-probe", "", "skip-preflight"},
+		{[]string{"deployment", "edit"}, "--skip-probe", "", "skip-preflight"},
+		{[]string{"recovery", "readiness"}, "--rpo-seconds", "900", "rpo"},
+		{[]string{"recovery", "readiness"}, "--rto-seconds", "3600", "rto"},
+		{[]string{"recovery", "drill"}, "--rto-seconds", "90", "rto"},
 	} {
 		name := strings.Join(tc.cmd, " ") + " " + tc.oldArg
 		t.Run(name, func(t *testing.T) {
@@ -45,6 +51,12 @@ func TestRenamedFlags_OldSpellingStillWorks(t *testing.T) {
 			f := c.Flags().Lookup(tc.newName)
 			if f == nil {
 				t.Fatalf("--%s is not registered", tc.newName)
+			}
+			if want := map[string]string{"900": "15m0s", "3600": "1h0m0s", "90": "1m30s"}[want]; want != "" && f.Value.Type() == "duration" {
+				if f.Value.String() != want {
+					t.Fatalf("--%s = %q after %s %s, want %q", tc.newName, f.Value.String(), tc.oldArg, tc.value, want)
+				}
+				return
 			}
 			if f.Value.String() != want {
 				t.Fatalf("--%s = %q after %s %s, want %q", tc.newName, f.Value.String(), tc.oldArg, tc.value, want)
@@ -122,5 +134,66 @@ func TestParseSinceUntil_Date(t *testing.T) {
 	}
 	if want := time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC); !got.Equal(want) {
 		t.Fatalf("got %v, want %v", got, want)
+	}
+}
+
+// The report commands' --format is a deprecated spelling of -o, and
+// backup graph's --layout picks the text renderer: impliedOutput maps
+// a given flag value to the renderer, and only when the flag was set.
+func TestImpliedOutput(t *testing.T) {
+	for _, tc := range []struct {
+		cmd  []string
+		args []string
+		want string
+	}{
+		{[]string{"compliance", "report"}, nil, ""},
+		{[]string{"compliance", "report"}, []string{"--format", "markdown"}, "markdown"},
+		{[]string{"compliance", "report"}, []string{"--format", "json"}, ""},
+		{[]string{"recovery", "readiness"}, []string{"--format", "markdown"}, "markdown"},
+		{[]string{"backup", "graph"}, []string{"--layout", "dot"}, "text"},
+		{[]string{"backup", "graph"}, []string{"--format", "markdown"}, "markdown"},
+		{[]string{"audit", "verify-bundle"}, []string{"--format", "text"}, "text"},
+		{[]string{"audit", "verify-bundle"}, []string{"--format", "json"}, "json"},
+	} {
+		c, _, err := NewRoot().Find(tc.cmd)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := c.ParseFlags(tc.args); err != nil {
+			t.Fatalf("%v %v: %v", tc.cmd, tc.args, err)
+		}
+		if got := impliedOutput(c.Flags()); got != tc.want {
+			t.Errorf("%v %v: implied output %q, want %q", tc.cmd, tc.args, got, tc.want)
+		}
+		if f := c.Flags().Lookup("format"); f != nil && !f.Hidden {
+			t.Errorf("%v: --format is still shown in --help", tc.cmd)
+		}
+	}
+}
+
+// The --apply commands accept --dry-run (their default) but refuse it
+// together with --apply.
+func TestApplyCommandsAcceptDryRun(t *testing.T) {
+	for _, cmd := range [][]string{
+		{"repo", "gc"}, {"repo", "compact"}, {"rotate"}, {"wal", "prune"},
+		{"kms", "rotate"}, {"repair", "chunks"}, {"timetable", "emit"},
+	} {
+		c, _, err := NewRoot().Find(cmd)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := c.ParseFlags([]string{"--dry-run"}); err != nil {
+			t.Fatalf("%v --dry-run rejected: %v", cmd, err)
+		}
+		if err := c.ValidateFlagGroups(); err != nil {
+			t.Errorf("%v --dry-run alone: %v", cmd, err)
+		}
+		c, _, _ = NewRoot().Find(cmd)
+		if err := c.ParseFlags([]string{"--dry-run", "--apply"}); err != nil {
+			t.Fatal(err)
+		}
+		if err := c.ValidateFlagGroups(); err == nil {
+			t.Errorf("%v accepted --dry-run --apply", cmd)
+		}
 	}
 }

@@ -1389,13 +1389,13 @@ const flagCheatsheetAddendum = "## Flag inventory cheatsheet\n\n" +
 	"  `--no-chain`, `--no-approvals`.  No `--wal` flag.  WAL-side\n" +
 	"  diagnosis lives under `wal gaps` and `recovery readiness`.\n" +
 	"- `compliance report` — `--repo`, `--since`, `--until`,\n" +
-	"  `--format json|markdown` (no `pdf`), plus `--no-*` toggles\n" +
-	"  per section.  `--output` controls FORMAT, not the file path;\n" +
-	"  redirect with shell `> file` to save.\n" +
+	"  `-o text|json|markdown` (`-o markdown` = the full report; no\n" +
+	"  `pdf`), plus `--no-*` toggles per section.  `--output` controls\n" +
+	"  FORMAT, not the file path; redirect with shell `> file` to save.\n" +
 	"- `forecast` — `--repo`, `--baseline-window`, `--horizon`\n" +
 	"  (repeatable), `--price-per-gb-month`, `--currency`,\n" +
 	"  `--pricing-model`, `--deployment`, `--no-fleet`,\n" +
-	"  `--no-anomalies`, `--format json|markdown`.  No `--months`.\n" +
+	"  `--no-anomalies`, `-o markdown` for the report.  No `--months`.\n" +
 	"- `rotate` — policies are `gfs` (default) / `simple` / `count`.\n" +
 	"  `--keep-fulls N` pairs with `count`; `--keep-for <dur>` pairs\n" +
 	"  with `simple`; `--keep-daily/-weekly/-monthly/-yearly` pair\n" +
@@ -1438,12 +1438,13 @@ const flagCheatsheetAddendum = "## Flag inventory cheatsheet\n\n" +
 	"- `recovery drill` — `recovery drill <deployment>` (deployment\n" +
 	"  is POSITIONAL).  Flag for explicit backup is `--backup-id`\n" +
 	"  (NOT `--backup`).  Other real flags: `--pg-major`, `--image`,\n" +
-	"  `--allow-skip-verify`, `--skip-verify`, `--keep`,\n" +
-	"  `--format json|markdown`.  Sibling: `recovery drill history`\n" +
+	"  `--allow-skip-verify`, `--skip-verify`, `--keep`, `--rto 30m`,\n" +
+	"  `-o markdown` for the report.  Sibling: `recovery drill history`\n" +
 	"  lists past drills.\n" +
 	"- `recovery readiness` / `recovery windows` — `recovery\n" +
 	"  readiness <deployment>` and `recovery windows <deployment>`,\n" +
-	"  both POSITIONAL.\n" +
+	"  both POSITIONAL.  Readiness targets are durations:\n" +
+	"  `--rpo 15m --rto 1h` (default: the `slo set` targets).\n" +
 	"- `timetravel create` — ALL FLAGS, no positional deployment.\n" +
 	"  Required: `--deployment`, `--at <time|LSN>`, `--repo`,\n" +
 	"  `--target`.  Optional: `--ttl`, `--force`.  NO `--backup-id`\n" +

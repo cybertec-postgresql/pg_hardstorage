@@ -109,6 +109,11 @@ func Run(root *cobra.Command) int {
 	if strings.HasPrefix(err.Error(), "unknown command ") {
 		err = output.NewError("usage.unknown_command", err.Error()).Wrap(output.ErrUsage)
 	}
+	// Cobra's flag-group checks (MarkFlagsMutuallyExclusive, e.g.
+	// --apply with --dry-run) are usage errors too, not "internal".
+	if _, structured := output.AsOutputError(err); !structured && strings.HasPrefix(err.Error(), "if any flags in the group ") {
+		err = output.NewError("usage.flag", err.Error()).Wrap(output.ErrUsage)
+	}
 	// Rewrite cobra's bare "accepts N arg(s), received M"
 	// into a message that names the expected positionals
 	// and shows a working example.  The original error's
@@ -204,7 +209,7 @@ sandbox-PG runtime — extend per docs/SPEC.md.`,
 		// Order matters — running the dispatcher as root would
 		// open the keyring + state dirs with root-owned files that
 		// a later legitimate run as `pgbackup` couldn't read.
-		PersistentPreRunE: chainPreRunE(refuseRoot, captureConfigFlag, installDispatcher, resolveDeploymentDefaultsPreRun),
+		PersistentPreRunE: chainPreRunE(refuseRoot, captureConfigFlag, warnDeprecatedFlags, installDispatcher, resolveDeploymentDefaultsPreRun),
 	}
 
 	// Flag-parse failures (unknown flag, bad flag value) are usage

@@ -72,10 +72,11 @@ coverage) into one structured report with a traffic-light verdict
 (ready / ready_with_warnings / not_ready / no_backups).
 
 Tunable thresholds:
-  --rpo-seconds N     RPO target; observed-vs-target comparison.
-                      Default: read from the deployment's SLO
-                      config when present.
-  --rto-seconds N     RTO target.  Default: same.
+  --rpo 15m           RPO target; observed-vs-target comparison
+                      (same duration form as ` + "`slo set --rpo`" + `; 0 = no
+                      target check). Default: the deployment's SLO
+                      from ` + "`slo set`" + ` when present.
+  --rto 1h            RTO target.  Default: same.
   --assumed-throughput  Bytes/sec used for the RTO estimate
                       (e.g. "160MiB", "1GiB", "100MB"); default
                       160 MiB/s.
@@ -88,8 +89,10 @@ Skip flags suppress optional sections:
   --no-wal             skip the WAL-coverage walk
 
 Output formats:
-  --format json     (default) — JSON body, the v1 contract.
-  --format markdown — forensics-grade GFM Markdown rendering.
+  -o text      compact summary (the default on a terminal).
+  -o json      JSON body, the v1 contract (the default off a terminal).
+  -o markdown  forensics-grade GFM Markdown report
+               (e.g. -o markdown > report.md).
 
 Read-only; safe at any cadence.`,
 		Args:         cobra.ExactArgs(1),
@@ -110,16 +113,15 @@ Read-only; safe at any cadence.`,
 	}
 	c.Flags().StringVar(&repoURL, "repo", "", "repository URL (required)")
 	_ = c.MarkFlagRequired("repo")
-	c.Flags().StringVar(&format, "format", "json",
-		"output format for the report body: json | markdown")
+	deprecatedReportFormatFlag(c.Flags(), &format)
 	c.Flags().StringVar(&assumedThroughput, "assumed-throughput", "",
 		"bytes/sec for the RTO estimate (e.g. 160MiB, 1GiB); default 160 MiB/s")
 	c.Flags().StringVar(&stalenessWindow, "staleness", "",
 		"verification staleness window (e.g. 7d, 24h); default 7d")
-	c.Flags().Int64Var(&rpoTargetSeconds, "rpo-seconds", 0,
-		"RPO target in seconds (0 = no target check); default: the deployment's slo.rpo_seconds from the config")
-	c.Flags().Int64Var(&rtoTargetSeconds, "rto-seconds", 0,
-		"RTO target in seconds (0 = no target check); default: the deployment's slo.rto_seconds from the config")
+	secondsTargetFlag(c.Flags(), &rpoTargetSeconds, "rpo",
+		"RPO target as a duration (e.g. 15m, 1h, 7d; 0 = no target check); default: the deployment's RPO target set with slo set")
+	secondsTargetFlag(c.Flags(), &rtoTargetSeconds, "rto",
+		"RTO target as a duration (e.g. 30m, 2h; 0 = no target check); default: the deployment's RTO target set with slo set")
 	c.Flags().BoolVar(&skipVerification, "no-verification", false, "skip the verification freshness check")
 	c.Flags().BoolVar(&skipEncryption, "no-encryption", false, "skip the KEK reachability check")
 	c.Flags().BoolVar(&skipWAL, "no-wal", false, "skip the WAL coverage check")
@@ -160,7 +162,7 @@ func runRecoveryReadiness(cmd *cobra.Command, deployment string, f recoveryReadi
 	}
 	if f.rpoTargetSeconds < 0 || f.rtoTargetSeconds < 0 {
 		return output.NewError("usage.bad_flag",
-			"recovery readiness: --rpo-seconds / --rto-seconds must be >= 0").Wrap(output.ErrUsage)
+			"recovery readiness: --rpo / --rto must be >= 0").Wrap(output.ErrUsage)
 	}
 
 	_, sp, err := openRepo(cmd.Context(), f.repoURL)
@@ -183,10 +185,10 @@ func runRecoveryReadiness(cmd *cobra.Command, deployment string, f recoveryReadi
 	// explicit flag — including 0, "no target check" — wins.
 	rpoTarget, rtoTarget := f.rpoTargetSeconds, f.rtoTargetSeconds
 	if slo := deploymentSLO(deployment); slo != nil {
-		if !cmd.Flags().Changed("rpo-seconds") {
+		if !targetFlagChanged(cmd.Flags(), "rpo") {
 			rpoTarget = slo.RPOSeconds
 		}
-		if !cmd.Flags().Changed("rto-seconds") {
+		if !targetFlagChanged(cmd.Flags(), "rto") {
 			rtoTarget = slo.RTOSeconds
 		}
 	}
@@ -298,6 +300,12 @@ func (b readinessReportBody) MarshalJSON() ([]byte, error) {
 	return stdjson.Marshal(b.ReadinessReport)
 }
 
+// WriteMarkdown renders the full Markdown report; the markdown renderer
+// uses it for `-o markdown`.
+func (b readinessReportBody) WriteMarkdown(w io.Writer) error {
+	return recovery.RenderReadinessMarkdown(w, b.ReadinessReport)
+}
+
 // WriteText renders the readiness report to w, choosing the markdown variant
 // when format is "markdown" and the compact summary otherwise.
 func (b readinessReportBody) WriteText(w io.Writer) error {
@@ -308,7 +316,7 @@ func (b readinessReportBody) WriteText(w io.Writer) error {
 }
 
 // writeReadinessSummary renders the compact human view for
-// `--format json -o text`.
+// `-o text`.
 func writeReadinessSummary(w io.Writer, r *recovery.ReadinessReport) error {
 	bw := &strings.Builder{}
 	icon := "✓"
@@ -375,7 +383,7 @@ func writeReadinessSummary(w io.Writer, r *recovery.ReadinessReport) error {
 		}
 	}
 	fmt.Fprintln(bw)
-	fmt.Fprintln(bw, "Use --format markdown for the full report.")
+	fmt.Fprintln(bw, "Use -o markdown for the full report.")
 	_, err := io.WriteString(w, strings.TrimRight(bw.String(), "\n"))
 	return err
 }

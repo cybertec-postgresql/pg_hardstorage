@@ -87,12 +87,13 @@ Window:
             Default: now - 30 days.
   --until   same form. Default: now.
 
-Format:
-  --format json     (default) — JSON body, the v1 contract.
-  --format markdown — forensics-grade Markdown, GFM tables, with
-                      compliance-control hints next to each section
-                      (e.g. SOC 2 CC6.7, ISO 27001 A.8.13). The text
-                      renderer is the same when --output is text.
+Output formats:
+  -o text      compact summary (the default on a terminal).
+  -o json      JSON body, the v1 contract (the default off a terminal).
+  -o markdown  forensics-grade GFM Markdown report with
+               compliance-control hints next to each section
+               (e.g. SOC 2 CC6.7, ISO 27001 A.8.13)
+               (e.g. -o markdown > report.md).
 
 Sections are independently optional via --no-* flags so a fast
 dashboard run skips the expensive walks. Read-only by construction;
@@ -133,17 +134,16 @@ safe at any cadence.`,
 		"window start: duration (24h, 30d) or RFC3339 timestamp; default = now - 30d")
 	c.Flags().StringVar(&until, "until", "",
 		"window end: duration or RFC3339 timestamp; default = now")
-	c.Flags().StringVar(&format, "format", "json",
-		"output format for the report body: json | markdown")
+	deprecatedReportFormatFlag(c.Flags(), &format)
 	c.Flags().BoolVar(&skipBackups, "no-backups", false, "skip the backup-activity section")
 	c.Flags().BoolVar(&skipEncryption, "no-encryption", false, "skip the encryption-coverage section")
 	c.Flags().BoolVar(&skipVerification, "no-verification", false, "skip the verification-coverage section")
 	c.Flags().BoolVar(&skipKEKLifecycle, "no-kek-lifecycle", false, "skip the KEK-lifecycle section")
 	c.Flags().BoolVar(&skipApprovals, "no-approvals", false, "skip the approval-workflow section")
-	c.Flags().BoolVar(&skipHolds, "no-holds", false, "skip the holds section")
+	c.Flags().BoolVar(&skipHolds, "no-holds", false, "skip the legal-hold section")
 	c.Flags().BoolVar(&skipReplicas, "no-replicas", false, "skip the replica-completeness section")
 	c.Flags().BoolVar(&skipChain, "no-chain", false, "skip the audit-chain section")
-	c.Flags().BoolVar(&skipWORM, "no-worm", false, "skip the WORM section")
+	c.Flags().BoolVar(&skipWORM, "no-worm", false, "skip the WORM (object-lock retention) section")
 	c.Flags().BoolVar(&skipChainVerify, "no-chain-verify", false,
 		"keep the chain section's event/anchor counts but skip the (potentially expensive) full VerifyChain pass")
 	return c
@@ -251,6 +251,12 @@ func (b complianceReportBody) MarshalJSON() ([]byte, error) {
 	return stdjson.Marshal(b.Report)
 }
 
+// WriteMarkdown renders the full Markdown report; the markdown renderer
+// uses it for `-o markdown`.
+func (b complianceReportBody) WriteMarkdown(w io.Writer) error {
+	return compliance.RenderMarkdown(w, b.Report)
+}
+
 // WriteText renders the report. Picks Markdown vs compact text per
 // the format flag.
 func (b complianceReportBody) WriteText(w io.Writer) error {
@@ -261,8 +267,8 @@ func (b complianceReportBody) WriteText(w io.Writer) error {
 }
 
 // writeComplianceReportSummary renders a compact human-readable
-// summary for `-o text --format json` (the default + text combo).
-// Markdown is reserved for `--format markdown`; this is the
+// summary for `-o text` (the default on a terminal).
+// Markdown is reserved for `-o markdown`; this is the
 // "single-screen overview" view.
 func writeComplianceReportSummary(w io.Writer, r *compliance.Report) error {
 	bw := &strings.Builder{}
@@ -324,7 +330,7 @@ func writeComplianceReportSummary(w io.Writer, r *compliance.Report) error {
 			verdict, r.Chain.VerifyEventsChecked)
 	}
 	fmt.Fprintln(bw)
-	fmt.Fprintln(bw, "Use --format markdown for the full forensics-grade report.")
+	fmt.Fprintln(bw, "Use -o markdown for the full forensics-grade report.")
 	_, err := io.WriteString(w, strings.TrimRight(bw.String(), "\n"))
 	return err
 }

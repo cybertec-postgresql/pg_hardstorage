@@ -57,7 +57,7 @@ pg_hardstorage server [flags]
       --max-concurrent-jobs int   cap on jobs running at once across the fleet (0 = unlimited; backpressure so a burst can't storm storage/PostgreSQL). For multi-control-plane HA set the same value on every instance.
       --repo stringArray          repository URL to index (repeatable)
       --tls-cert string           TLS server certificate (PEM)
-      --tls-key string            TLS server key (PEM)
+      --tls-key string            TLS private key (PEM) for --tls-cert; with both set the server listens on HTTPS
       --token-file string         file containing the bearer token (single-line)
 ```
 

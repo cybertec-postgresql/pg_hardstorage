@@ -289,7 +289,7 @@ func TestRepoReplicateVerify_MarkdownFormat(t *testing.T) {
 
 	stdout, _, exit := runCLI(t, "repo", "replicate", "verify",
 		"--from", w.repoURL, "--to", w.dstURL,
-		"--format", "markdown", "-o", "text")
+		"-o", "markdown")
 	if exit != int(output.ExitOK) {
 		t.Fatalf("exit = %d", exit)
 	}
@@ -309,7 +309,7 @@ func TestRepoReplicateVerify_HelpDiscoverable(t *testing.T) {
 	stdout, _, _ := runCLI(t, "repo", "replicate", "verify", "--help")
 	for _, want := range []string{
 		"--from", "--to", "--deployment", "--include-wal",
-		"--deep", "--format",
+		"--deep", "-o markdown",
 	} {
 		if !strings.Contains(stdout, want) {
 			t.Errorf("repo replicate verify --help missing %q:\n%s", want, stdout)

@@ -110,7 +110,7 @@ var flagPatterns = []typedFlagPattern{
 // is one such template; the test substitutes one typed flag at a time.
 //
 // We never write to a real PG or a real repo: the validation we test
-// happens before any I/O. --skip-probe / --preview / --output json
+// happens before any I/O. --skip-preflight / --preview / --output json
 // keep the test deterministic in <1s per case.
 type invocationTemplate struct {
 	desc     string   // human label for test name

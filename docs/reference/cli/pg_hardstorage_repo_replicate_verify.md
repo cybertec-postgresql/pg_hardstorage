@@ -33,8 +33,10 @@ Read-only against both repos.  Both `--from` and `--to` MUST
 already exist.
 
 Output formats:
-  --format json     (default) — JSON body, the v1 contract.
-  --format markdown — forensics-grade GFM rendering.
+  -o text      compact summary (the default on a terminal).
+  -o json      JSON body, the v1 contract (the default off a terminal).
+  -o markdown  forensics-grade GFM Markdown report
+               (e.g. -o markdown > report.md).
 
 Exit-code mapping:
   0  — verdict=consistent
@@ -51,7 +53,6 @@ pg_hardstorage repo replicate verify --from <primary-url> --to <replica-url> [fl
 ```
       --deep                fetch + byte-compare both sides (catches same-size drift; slow)
       --deployment string   restrict the walk to one deployment (default: all)
-      --format string       output format: json | markdown (default "json")
       --from string         primary (source) repository URL (required)
   -h, --help                help for verify
       --include-wal         also verify wal/<deployment>/... segment manifests

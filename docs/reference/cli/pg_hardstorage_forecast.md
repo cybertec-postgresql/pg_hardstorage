@@ -46,9 +46,10 @@ Cost projection (opt-in):
                               in the report for transparency.
 
 Output formats:
-  --format json     (default) — JSON body, the v1 contract.
-  --format markdown — forensics-grade GFM Markdown rendering.
-                      Same shape as compliance report.
+  -o text      compact summary (the default on a terminal).
+  -o json      JSON body, the v1 contract (the default off a terminal).
+  -o markdown  forensics-grade GFM Markdown report
+               (e.g. -o markdown > report.md).
 
 Skip flags:
   --no-fleet        suppress the fleet rollup
@@ -69,11 +70,10 @@ pg_hardstorage forecast <url> [flags]
       --baseline-window string     baseline window duration (e.g. 90d, 30d, 168h); default 90d
       --currency string            currency label for the cost section (default "USD")
       --deployment string          restrict the forecast to one deployment (fleet rollup still covers all)
-      --format string              output format for the report body: json | markdown (default "json")
   -h, --help                       help for forecast
       --horizon strings            projection horizon (repeatable, e.g. --horizon 30d --horizon 365d); default: 30d, 90d, 365d
-      --no-anomalies               skip anomaly detection
-      --no-fleet                   skip the fleet rollup
+      --no-anomalies               skip the growth-anomaly pass (sudden growth-rate changes)
+      --no-fleet                   skip the fleet-wide rollup across all deployments
       --price-per-gb-month float   monthly $/GiB rate for the cost projection (opt-in; 0 = no cost section)
       --pricing-model string       free-form pricing-model label (e.g. s3-standard) recorded in the cost section
       --repo string                repository URL (positional <url> also accepted)

@@ -27,7 +27,7 @@ is not editable via flags — use a YAML edit for that case.
 .SH OPTIONS
 .PP
 \fB--connection\fP=""
-	libpq connection string
+	new libpq connection string (unchanged if omitted; checked unless --skip-preflight)
 
 .PP
 \fB-h\fP, \fB--help\fP[=false]
@@ -47,7 +47,7 @@ is not editable via flags — use a YAML edit for that case.
 
 .PP
 \fB--repo\fP=""
-	repository URL
+	new repository URL (unchanged if omitted)
 
 .PP
 \fB--schedule-backup\fP=""
@@ -58,12 +58,12 @@ is not editable via flags — use a YAML edit for that case.
 	rotate schedule expression
 
 .PP
-\fB--skip-probe\fP[=false]
-	don't connect to PG to validate the new connection
+\fB--skip-preflight\fP[=false]
+	don't connect to PG to check the new connection before saving it
 
 .PP
 \fB--tenant\fP=""
-	tenant scope
+	new tenant scope (unchanged if omitted)
 
 
 .SH OPTIONS INHERITED FROM PARENT COMMANDS
