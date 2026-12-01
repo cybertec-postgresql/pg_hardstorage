@@ -128,14 +128,15 @@ share one chunk; deleting one backup never invalidates
 another.  See
 [content-addressed storage](explanation/content-addressed-storage.md).
 
-#### cgroup self-limit
+#### cgroup memory limit
 
-The agent's startup hook that writes its own cgroup with
-`memory.max` (default 70% of host) so approaching limits
-triggers chunker backpressure rather than the kernel
-OOM-killing us mid-`pg_backup_stop`.  Linux only.  See the
-resilience section of the
-[architecture tour](explanation/architecture-tour.md).
+At startup `pg_hardstorage` reads the cgroup memory limit it runs
+under (a container `--memory`, a Kubernetes memory limit, a systemd
+`MemoryMax=`) and sets Go's soft memory limit (`GOMEMLIMIT`) to 75 %
+of it, so the garbage collector runs before the kernel OOM-kills the
+process. It does not create or change any cgroup itself. An explicit
+`GOMEMLIMIT` wins. Linux only. See
+[very large databases](how-to/operating/very-large-databases.md#running-under-a-memory-limit).
 
 #### Chunk
 
