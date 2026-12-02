@@ -28,6 +28,14 @@ type Requires struct {
 	// binaries (`partial dump` restores into a sandbox via pg_ctl),
 	// which no container can stand in for the way a one-shot tool can.
 	HostTools []string `yaml:"host_tools,omitempty"`
+
+	// HostPGMatchesTopology skips the scenario unless the host's pg_ctl
+	// is the same PostgreSQL major as topology.pg_version. `partial
+	// dump` starts a sandbox from the backup's datadir, and pg_ctl N
+	// cannot start a datadir of any other major, so on a host with a
+	// different server major the command refuses with
+	// preflight.pg_version_mismatch — a statement about the host.
+	HostPGMatchesTopology bool `yaml:"host_pg_matches_topology,omitempty"`
 }
 
 type Scenario struct {
@@ -327,11 +335,16 @@ type Step struct {
 	//
 	// Timeout defaults to 60s if empty; parse error fails
 	// the step with a clear pointer at the field.
-	Args                 []string `yaml:"args,omitempty"`
-	ExpectExit           *int     `yaml:"expect_exit,omitempty"`
-	ExpectStdoutContains string   `yaml:"expect_stdout_contains,omitempty"`
-	ExpectStderrContains string   `yaml:"expect_stderr_contains,omitempty"`
-	Timeout              string   `yaml:"timeout,omitempty"`
+	Args       []string `yaml:"args,omitempty"`
+	ExpectExit *int     `yaml:"expect_exit,omitempty"`
+	// SkipUnless passes the step, without running it, when the host
+	// lacks a capability the step's expected result depends on.
+	// Known value: "systemd" (a reachable systemd bus; `logs` can only
+	// tell an unknown unit from an empty journal when it can ask).
+	SkipUnless           string `yaml:"skip_unless,omitempty"`
+	ExpectStdoutContains string `yaml:"expect_stdout_contains,omitempty"`
+	ExpectStderrContains string `yaml:"expect_stderr_contains,omitempty"`
+	Timeout              string `yaml:"timeout,omitempty"`
 
 	// StopAfter, when set, sends SIGTERM to the command after this
 	// duration (must be below Timeout) — for long-running verbs such
