@@ -9,6 +9,90 @@ on-disk and on-the-wire schema (backup manifests, configuration, output JSON,
 and the on-disk chunk envelope): an agent built against a given schema version
 keeps reading that version for at least 24 months after a successor lands.
 
+## [1.7.1] — 2026-12-02
+
+A patch release: five fixes, no feature, and nothing on disk or on the
+wire changes. A 1.7.0 binary reads every repository this release writes
+and the other way round.
+
+### Fixed
+
+- **`llm ask` failed when the model used all its tool calls.** After the
+  eighth tool call in one question the command gave up with
+  `llm.chat_failed` ("tool-call budget exhausted"), throwing away what the
+  lookups had found; in a 70-question run against a DeepSeek model this
+  was 3 to 5 of the answers. It now asks the model once more, with no
+  tools offered, to answer from what it has, marks the result
+  `tool_budget_exhausted: true` (and says so in text output), and emits an
+  `llm.tool_budget_exhausted` event. It still fails if that final answer
+  is empty.
+
+- **A killed backup no longer blocks the next one for 15 minutes.** A
+  `backup` that was SIGKILLed (OOM killer, `kill -9`, container eviction)
+  never released its lease, so every following backup of that deployment
+  failed with "another backup is already in progress" until the lease's
+  15-minute TTL ran out. The lease owner now also records the holder's
+  process start time, kernel boot ID and PID namespace
+  (`<host>/pid-<pid>/start-…/boot-…/pidns-…`), and a backup started on the
+  same host, in the same PID namespace, takes the lease over at once
+  when it can prove that process is gone (exited, PID reused, or zombie).
+  The takeover goes through the usual break claim and is reported as a
+  `backup.lease_stale_broken` warning event. A holder on another machine
+  or in another container, a live process, or anything the check cannot
+  read is still treated as live until the lease expires. Nothing in the
+  repository format changes: the extra detail lives in the existing
+  `owner` string, which older binaries treat as opaque (they keep waiting
+  for expiry, as before). The "already in progress" error now also says
+  how to clear a stale lease by hand.
+
+- **Backups no longer get OOM-killed in small containers.** The binary
+  now sets Go's soft memory limit (`GOMEMLIMIT`) to 75 % of the cgroup
+  memory limit it runs under (cgroup v2 `memory.max` along the process's
+  cgroup path, or cgroup v1 `memory.limit_in_bytes`), so the garbage
+  collector runs before the kernel kills the process. A backup of a
+  755 MB PostgreSQL 17 database under a 128 MB limit was killed before;
+  it now completes at 101 MiB peak (276 MiB without a limit). An OOM-killed
+  backup also held its lease for 15 minutes. An explicit `GOMEMLIMIT` in
+  the environment, including `GOMEMLIMIT=off`, still takes precedence.
+
+- **`wal stream` stays connected to an idle database** (#105). The
+  walsender sends nothing while standby status updates keep arriving,
+  and ours never asked for a reply, so on a database without writes the
+  5 min inactivity watchdog fired and five attempts without progress
+  stopped the streamer with `wal.stream_no_progress`: a restart about
+  every 25 minutes under a supervisor. A status update that follows an
+  interval without any server message now requests a reply, as
+  walreceiver does, which PG answers whatever `wal_sender_timeout` is.
+
+- **`verify --full` failed on every SELinux-enforcing host** (RHEL,
+  Fedora, Rocky): the docker sandbox bind-mounted the restored data
+  directory with the host's label, so `pg_verifybackup` in the container
+  stopped at `could not open file .../backup_manifest: Permission
+  denied`. The sandbox container now runs with SELinux label separation
+  off (`label=disable`); the mounts stay read-only and no host file is
+  relabelled.
+
+### Documentation
+
+- `verify` no longer documents a `verify prepare-image` command that
+  does not exist, and spells out the deployment argument. The security
+  pages no longer claim defences the code does not have (a cgroup
+  self-limit, `mlock`, a supervisor, panic capture).
+
+### Dependencies
+
+- `go.opentelemetry.io/otel` and `otel/sdk` 1.47.0 (`otel/trace` was
+  already at 1.47.0).
+
+### Testing
+
+- Scenarios skip, instead of failing, when the host cannot run them:
+  `requires: host_pg_matches_topology` (the `partial dump` sandbox needs
+  a `pg_ctl` of the backup's major) and the step option
+  `skip_unless: systemd`. The Arch testbed image's `postgres` account no
+  longer carries an expired-account flag, which broke the soak's
+  recovery after a `cgroup_squeeze` fault.
+
 ## [1.7.0] — 2026-11-09
 
 ### Security
