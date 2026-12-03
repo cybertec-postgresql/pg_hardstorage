@@ -9,11 +9,13 @@ on-disk and on-the-wire schema (backup manifests, configuration, output JSON,
 and the on-disk chunk envelope): an agent built against a given schema version
 keeps reading that version for at least 24 months after a successor lands.
 
-## [1.7.1] — 2026-12-02
+## [1.7.1] — 2026-12-03
 
-A patch release: five fixes, no feature, and nothing on disk or on the
-wire changes. A 1.7.0 binary reads every repository this release writes
-and the other way round.
+Fixes for #102, #103, #104 and #105, selective database restore (#101),
+fixes for killed and memory-limited backups, SELinux hosts and `llm ask`,
+and consistent flag names (old spellings keep working). Nothing on disk
+or on the wire changes: a 1.7.0 binary reads every repository this
+release writes and the other way round.
 
 ### Added
 
@@ -85,6 +87,37 @@ and the other way round.
   backup also held its lease for 15 minutes. An explicit `GOMEMLIMIT` in
   the environment, including `GOMEMLIMIT=off`, still takes precedence.
 
+- **A deleted backup's manifest stayed in the repository forever** (#102).
+  `repo gc --apply` reclaimed the chunks of a soft-deleted backup once its
+  tombstone passed `--tombstone-grace`, but never removed the manifest,
+  its `_replicas/` copy or the tombstone, so every deleted backup kept a
+  directory under `manifests/<deployment>/backups/`. `repo gc --apply`
+  now removes them once the deletion is older than the new
+  `--deleted-manifest-retention` (default 7 days, never less than the
+  tombstone grace, negative keeps them forever), after a sweep that ran
+  to the end. The extra days keep `backup undelete --force` able to
+  recover what a deleted backup contained. Backups under legal hold, or
+  with a live incremental descendant, are kept. The dry run lists what
+  `--apply` would remove (`deleted_manifests`, `deleted_manifest_ids`).
+  `backup undelete` of a removed backup now fails with `notfound.backup`
+  instead of reporting it already live.
+- **`backup delete` takes several backup IDs** (#102):
+  `backup delete <deployment> <id> <id>... --yes` tombstones them in one
+  batch with one chain-protection check, all or nothing on a hold or
+  chain refusal; an unknown ID fails the call before anything is
+  deleted. `--cascade` and `--require-approval` still take one ID.
+- **`list` took minutes on a deployment with a few hundred backups**
+  (#103). It read and parsed every manifest twice (once to verify, once
+  more for the size and dedup columns), one manifest after the other.
+  It now reads each manifest once and up to eight at a time: 300
+  backups on a local repository list in 1.2 s instead of 11.6 s, and
+  per-object latency on object storage now overlaps.
+- **Text output mixed time zones** (#104). Most timestamps were UTC, but
+  some rendered in the host's zone (`schedule`'s lease start, RFC 3339
+  values carrying a local offset) and `list`'s WHEN column had no zone
+  at all. Human-readable output is now UTC throughout and says so
+  (`WHEN (UTC)`, `... UTC`, `Z`); JSON output was already UTC.
+
 - **`wal stream` stays connected to an idle database** (#105). The
   walsender sends nothing while standby status updates keep arriving,
   and ours never asked for a reply, so on a database without writes the
@@ -93,7 +126,6 @@ and the other way round.
   every 25 minutes under a supervisor. A status update that follows an
   interval without any server message now requests a reply, as
   walreceiver does, which PG answers whatever `wal_sender_timeout` is.
-
 - **`verify --full` failed on every SELinux-enforcing host** (RHEL,
   Fedora, Rocky): the docker sandbox bind-mounted the restored data
   directory with the host's label, so `pg_verifybackup` in the container
@@ -101,6 +133,86 @@ and the other way round.
   denied`. The sandbox container now runs with SELinux label separation
   off (`label=disable`); the mounts stay read-only and no host file is
   relabelled.
+
+### Changed
+
+- **Flag names made consistent; the old names keep working.** Each old
+  spelling is a deprecated alias: it sets the same value, prints a
+  deprecation notice on stderr (never on stdout, so `-o json` output
+  stays parseable) and no longer shows in `--help`, so existing scripts
+  and cron lines do not break.
+
+  | Command | Old | New |
+  |---|---|---|
+  | `partial restore`, `partial inspect`, `partial dump`, `standby create` | `--backup` | `--backup-id` (as on `recovery drill`, `repo bundle export`, `audit *`) |
+  | `timetravel cleanup` | `--remove-targets` | `--remove-target` (as on `timetravel destroy`, `standby destroy`) |
+  | `backup graph` | `--include-tombstoned` | `--include-deleted` (as on `list`, `show`) |
+  | `integrity run` | `--percent`, `--count` | `--sample-percent`, `--sample-count` |
+  | `verify` | `--sample` | `--sample-count` |
+  | `repair scrub` | `--limit` | `--sample-count` |
+  | `dsa locate` | `--window-from`, `--window-to` | `--since`, `--until`, which now also take durations (`30d`) |
+  | `restore` | `--verify-restore` | `--start-check` |
+  | `wal stream` | `--no-inactivity-timeout` | `--inactivity-timeout off` |
+  | `deployment add`, `deployment edit` | `--skip-probe` | `--skip-preflight` (as on `wal stream`) |
+  | `compat translate` | `--out-file` | `--out` (as on `audit export-bundle`, `repo bundle export`, `llm export-session`) |
+  | `recovery readiness` | `--rpo-seconds`, `--rto-seconds` (integer seconds) | `--rpo`, `--rto` (durations such as `15m`, `1h`, `7d`, as on `slo set`) |
+  | `recovery drill` | `--rto-seconds` | `--rto` (duration) |
+  | `compliance report`, `forecast`, `recovery readiness`, `recovery drill`, `recovery drill history`, `recovery windows`, `repo replicate verify` | `--format json\|markdown` | `-o text\|json\|markdown` (the global flag) |
+  | `backup graph` | `--format json\|markdown\|dot\|tree` | `-o json\|markdown`, `--layout dot\|tree` |
+  | `audit verify-bundle` | `--format json\|text` | `-o json\|text` |
+
+  `restore --verify` and `--start-check` both document the values
+  `auto|off|required` (`--start-check` also `dump`); the old `skip` /
+  `require` are still accepted. `--since` / `--until` on every command
+  also accept a plain date (`2024-01-01`, midnight UTC).
+- **`-o markdown` prints the full report on the report commands.**
+  `compliance report`, `forecast`, `recovery readiness`, `recovery
+  drill`, `recovery drill history`, `recovery windows`, `repo replicate
+  verify` and `backup graph` used to need `--format markdown -o text`
+  for their Markdown report; `-o markdown` gave the generic envelope
+  with the JSON body in a code fence. `-o markdown` is now the report,
+  `-o text` the compact summary, `-o json` unchanged. `--format
+  markdown` still works, and without `-o` it now means `-o markdown`,
+  so `... --format markdown > report.md` writes Markdown instead of
+  JSON. `backup graph --layout dot` (or the old `--format dot`) implies
+  `-o text`, so `backup graph db1 --layout dot | dot -Tsvg` works
+  without `-o text`. `audit verify-bundle --format` was never read; it
+  now selects the output like `-o`.
+- **`slo set --rpo/--rto` also accept weeks (`2w`)**, like every other
+  duration flag. `recovery readiness --rpo/--rto` and `recovery drill
+  --rto` take the same values.
+- **The `--apply` commands accept `--dry-run`.** `repo gc`, `repo
+  compact`, `rotate`, `wal prune`, `kms rotate`, `repair chunks` and
+  `timetable emit` preview by default and act only with `--apply`; that
+  is unchanged. `--dry-run` on them only states the default, so scripts
+  can pass `--dry-run` on every command. It is not listed in their
+  `--help` (where `--dry-run` keeps meaning "this command acts by
+  default"), and `--dry-run --apply` is refused with exit 2. `--yes` is
+  not a synonym for `--apply`. The conventions are described at the top
+  of the CLI reference (`docs/reference/cli/index.md`).
+- **`backup --no-encryption`** is accepted as another spelling of
+  `--no-encrypt`, matching the `--no-encryption` toggles of `compliance
+  report`, `recovery readiness` and `recovery drill` (which skip the
+  encryption section or KEK lookup there, not encryption of anything).
+- **Clearer help for 19 flags** whose text was two or three words
+  (`llm explain --provider/--endpoint/--model`, `approval list --op`,
+  `--tenant` and `--principal` filters, `deployment edit --repo`,
+  `server --tls-key`, `forecast --no-fleet`, ...).
+- **`--quiet` / `-q` works.** It was accepted by every command and did
+  nothing. It now hides progress and informational events; warnings,
+  errors and the result are still printed, and sinks and the audit log
+  still receive every event.
+- **`--cpu-profile`, `--mem-profile`, `--profile-port` and
+  `--otel-stdout` are hidden from `--help`.** They still work on every
+  command; they are documented under "Profiling" in
+  `docs/operations/monitoring.md`.
+
+- **`wal list` explains the segment PostgreSQL is writing** (#103). Only
+  complete segments are committed, so the newest file in `pg_wal` is
+  never listed — N files in `pg_wal` against N-1 in the repository is
+  the steady state, not a lag. `wal list --help` and its text output
+  now say so, and point at `archive_timeout` to bound how long a quiet
+  database's WAL waits.
 
 ### Documentation
 
