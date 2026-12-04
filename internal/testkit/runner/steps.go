@@ -1537,6 +1537,9 @@ func runRestore(ctx context.Context, st scenario.Step, idx int, state *runState,
 	// the host uid/gid so the restored files (host-owned) are readable.
 	// Soft-fail when the version-matched binary is unavailable so scenarios
 	// still pass on a minimal CI host; the skip is surfaced as an event.
+	// The restored datadir says which major it is: after a pg_upgrade
+	// step it is no longer the topology's.
+	vbVersion := restoredMajor(target, state.pgVersion)
 	vbContainer := fmt.Sprintf("pgvalidate-verifybackup-%d", time.Now().UnixNano())
 	absTarget, vbAbsErr := filepath.Abs(target)
 	if vbAbsErr != nil {
@@ -1563,7 +1566,7 @@ func runRestore(ctx context.Context, st scenario.Step, idx int, state *runState,
 		for _, dir := range tablespaceLinkTargets(absTarget) {
 			runArgs = append(runArgs, "-v", dir+":"+dir+":z")
 		}
-		runArgs = append(runArgs, "postgres:"+state.pgVersion, "-c", "sleep infinity")
+		runArgs = append(runArgs, "postgres:"+vbVersion, "-c", "sleep infinity")
 		runOut, runErr := exec.CommandContext(ctx, "docker", runArgs...).CombinedOutput()
 		if runErr != nil {
 			_ = exec.CommandContext(ctx, "docker", "rm", "-f", vbContainer).Run()
@@ -1582,17 +1585,17 @@ func runRestore(ctx context.Context, st scenario.Step, idx int, state *runState,
 				`for d in /usr/lib/postgresql/*/bin /usr/pgsql-*/bin /usr/bin; do
 				   [ -x "$d/pg_verifybackup" ] && exec "$d/pg_verifybackup" -n /vb
 				 done;
-				 echo "pg_verifybackup not found in postgres:"+state.pgVersion+" image" >&2; exit 127`).CombinedOutput()
+				 echo "pg_verifybackup not found in this postgres image" >&2; exit 127`).CombinedOutput()
 			if verr != nil {
 				msg := string(vbOut)
 				if strings.Contains(msg, "not found in postgres") {
 					emit(out, "step.restore.verifybackup_skipped", map[string]any{
-						"reason": "pg_verifybackup not present in postgres:" + state.pgVersion,
+						"reason": "pg_verifybackup not present in postgres:" + vbVersion,
 					})
 				} else {
 					return StepResult{Index: idx, Kind: st.Kind, Pass: false,
 						Message: fmt.Sprintf("pg_verifybackup %s (in postgres:%s): %v (output: %s)",
-							target, state.pgVersion, verr, truncate(vbOut, 384))}
+							target, vbVersion, verr, truncate(vbOut, 384))}
 				}
 			} else {
 				emit(out, "step.restore.verifybackup_ok", map[string]any{"target": target})
