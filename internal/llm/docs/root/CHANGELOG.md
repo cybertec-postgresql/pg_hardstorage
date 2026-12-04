@@ -9,7 +9,7 @@ on-disk and on-the-wire schema (backup manifests, configuration, output JSON,
 and the on-disk chunk envelope): an agent built against a given schema version
 keeps reading that version for at least 24 months after a successor lands.
 
-## [1.7.1] — 2026-12-03
+## [1.7.1] — 2026-12-04
 
 Fixes for #102, #103, #104 and #105, selective database restore (#101),
 fixes for killed and memory-limited backups, SELinux hosts and `llm ask`,
