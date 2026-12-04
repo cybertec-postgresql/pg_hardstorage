@@ -14,9 +14,10 @@
 #      empty .tar.
 #   2. `repo bundle export --backup-id <specific>`
 #      narrows to one manifest; output is smaller.
-#   3. `--include-wal` REFUSES while no manifest carries a
-#      wal_required list, rather than shipping a bundle
-#      with no WAL in it (which cannot be restored).
+#   3. `--include-wal` REFUSES while a WAL segment the
+#      backup needs is not archived (nothing streams WAL
+#      here), rather than shipping a bundle that cannot
+#      be restored.
 #
 # Import-side verification (round-trip into a fresh
 # repo + restore from the imported bundle) is left to
@@ -115,7 +116,7 @@ steps:
         - "--out"
         - "$ARTEFACT_DIR/bundle-with-wal.tar"
       expect_exit: 1
-      expect_stderr_contains: "--include-wal was requested"
+      expect_stderr_contains: "to reach consistency, but it is not archived"
       timeout: 60s
 
 cleanup:

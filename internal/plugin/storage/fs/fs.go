@@ -529,7 +529,7 @@ func (p *Plugin) putOverwrite(ctx context.Context, key, full string, r io.Reader
 		cleanup()
 		return res, fmt.Errorf("fs: close %q: %w", tmp, err)
 	}
-	if err := os.Rename(tmp, full); err != nil {
+	if err := renameReplace(tmp, full); err != nil {
 		cleanup()
 		return res, fmt.Errorf("fs: rename %q -> %q: %w", tmp, full, err)
 	}

@@ -49,6 +49,10 @@ release writes and the other way round.
 
 ### Fixed
 
+- **Windows, `fs://` repository:** overwriting a file that was being read
+  at that moment failed with a rename error, which made `repo gc --apply`
+  stop without deleting. The rename is now retried for up to two seconds.
+
 - **`llm ask` failed when the model used all its tool calls.** After the
   eighth tool call in one question the command gave up with
   `llm.chat_failed` ("tool-call budget exhausted"), throwing away what the

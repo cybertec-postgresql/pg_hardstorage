@@ -1551,14 +1551,20 @@ func runRestore(ctx context.Context, st scenario.Step, idx int, state *runState,
 		// writes runtime files pg_verifybackup would flag as "present on disk
 		// but not in the manifest". --user is the host uid/gid so the restored
 		// files (host-owned) are readable inside.
-		runOut, runErr := exec.CommandContext(ctx, "docker", "run", "-d",
+		runArgs := []string{"run", "-d",
 			"--name", vbContainer,
 			"--user", vbUser,
 			"--entrypoint", "sh",
-			"-v", absTarget+":/vb:z",
-			"postgres:"+state.pgVersion,
-			"-c", "sleep infinity",
-		).CombinedOutput()
+			"-v", absTarget + ":/vb:z",
+		}
+		// A relocated tablespace lives outside the datadir and is reached
+		// through an absolute symlink in pg_tblspc/: mount each at the
+		// same path, or pg_verifybackup cannot follow it.
+		for _, dir := range tablespaceLinkTargets(absTarget) {
+			runArgs = append(runArgs, "-v", dir+":"+dir+":z")
+		}
+		runArgs = append(runArgs, "postgres:"+state.pgVersion, "-c", "sleep infinity")
+		runOut, runErr := exec.CommandContext(ctx, "docker", runArgs...).CombinedOutput()
 		if runErr != nil {
 			_ = exec.CommandContext(ctx, "docker", "rm", "-f", vbContainer).Run()
 			// The "free correctness check" is best-effort: a scenario whose

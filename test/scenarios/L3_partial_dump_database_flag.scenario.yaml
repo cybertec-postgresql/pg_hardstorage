@@ -38,6 +38,7 @@ schema: pg_hardstorage.scenario.v1
 # can fix by changing code.
 requires:
   host_tools: [pg_ctl]
+  host_pg_matches_topology: true
 name: L3-partial-dump-database-flag
 tier: L3
 description: |
