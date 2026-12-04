@@ -83,7 +83,7 @@ steps:
       expect_exit: 0
       expect_stdout_contains: "scenario:l3-recovery-drill-history"
 
-  # 4. --format=markdown — proves the alternate renderer
+  # 4. -o markdown — proves the Markdown report renderer
   # is wired.
   - cli_run:
       args:
@@ -93,7 +93,7 @@ steps:
         - "$DEPLOYMENT"
         - "--repo"
         - "$REPO"
-        - "--format"
+        - "-o"
         - "markdown"
       expect_exit: 0
 

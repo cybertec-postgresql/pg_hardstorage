@@ -102,10 +102,12 @@ func newDsaLocateCmd() *cobra.Command {
 		"operator note recorded in the report (e.g. ticket ref)")
 	c.Flags().StringVar(&deployment, "deployment", "",
 		"restrict scan to one deployment (default: all)")
-	c.Flags().StringVar(&windowFrom, "window-from", "",
-		"only backups stopped at/after this RFC3339 timestamp")
-	c.Flags().StringVar(&windowTo, "window-to", "",
-		"only backups stopped at/before this RFC3339 timestamp")
+	c.Flags().StringVar(&windowFrom, "since", "",
+		"only backups stopped at/after this time (RFC3339 absolute or duration like 24h, 7d)")
+	deprecatedFlagAlias(c.Flags(), "since", "window-from")
+	c.Flags().StringVar(&windowTo, "until", "",
+		"only backups stopped at/before this time (same format as --since)")
+	deprecatedFlagAlias(c.Flags(), "until", "window-to")
 	c.Flags().BoolVar(&skipSign, "skip-sign", false,
 		"compute the report but do not sign / persist it (testing)")
 	c.Flags().BoolVar(&allowUnk, "allow-unknown-tenant", false,
@@ -151,18 +153,18 @@ func runDsaLocate(cmd *cobra.Command, f dsaLocateFlags) error {
 		RequireKnownTenant: !f.allowUnknownTenant,
 	}
 	if f.windowFrom != "" {
-		t, err := time.Parse(time.RFC3339, f.windowFrom)
+		t, err := parseSinceUntil(f.windowFrom)
 		if err != nil {
 			return output.NewError("usage.bad_flag",
-				fmt.Sprintf("dsa locate: --window-from: %v", err)).Wrap(output.ErrUsage)
+				fmt.Sprintf("dsa locate: --since: %v", err)).Wrap(output.ErrUsage)
 		}
 		opts.WindowStart = t
 	}
 	if f.windowTo != "" {
-		t, err := time.Parse(time.RFC3339, f.windowTo)
+		t, err := parseSinceUntil(f.windowTo)
 		if err != nil {
 			return output.NewError("usage.bad_flag",
-				fmt.Sprintf("dsa locate: --window-to: %v", err)).Wrap(output.ErrUsage)
+				fmt.Sprintf("dsa locate: --until: %v", err)).Wrap(output.ErrUsage)
 		}
 		opts.WindowEnd = t
 	}
@@ -437,7 +439,7 @@ func (b dsaReportBody) WriteText(w io.Writer) error {
 	bw := &strings.Builder{}
 	r := b.Report
 	fmt.Fprintf(bw, "DSA report %s\n", r.ID)
-	fmt.Fprintf(bw, "  Generated at:        %s\n", r.GeneratedAt.Format(time.RFC3339))
+	fmt.Fprintf(bw, "  Generated at:        %s\n", r.GeneratedAt.UTC().Format(time.RFC3339))
 	fmt.Fprintf(bw, "  Subject ID (SHA-256):%s\n", r.SubjectIDHash)
 	fmt.Fprintf(bw, "  Tenant:              %s\n", r.Tenant)
 	fmt.Fprintf(bw, "  Article:             %s\n", r.Article)
@@ -448,10 +450,10 @@ func (b dsaReportBody) WriteText(w io.Writer) error {
 		from := "—"
 		to := "—"
 		if r.WindowStart != nil {
-			from = r.WindowStart.Format(time.RFC3339)
+			from = r.WindowStart.UTC().Format(time.RFC3339)
 		}
 		if r.WindowEnd != nil {
-			to = r.WindowEnd.Format(time.RFC3339)
+			to = r.WindowEnd.UTC().Format(time.RFC3339)
 		}
 		fmt.Fprintf(bw, "  Window:              %s → %s\n", from, to)
 	}
@@ -492,7 +494,7 @@ func (b dsaReportBody) WriteText(w io.Writer) error {
 				enc = "✓"
 			}
 			fmt.Fprintf(tw, "  %s\t%s\t%s\t%s\t%s\t%s\n",
-				ab.StartedAt.Format(time.RFC3339), ab.Deployment, ab.BackupID,
+				ab.StartedAt.UTC().Format(time.RFC3339), ab.Deployment, ab.BackupID,
 				ab.Type, enc, ab.KEKRef)
 		}
 		_ = tw.Flush()
@@ -547,7 +549,7 @@ func (b dsaListBody) WriteText(w io.Writer) error {
 			short = short[:12] + "…"
 		}
 		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%d\t%d\t%s\n",
-			e.ID, e.GeneratedAt.Format(time.RFC3339),
+			e.ID, e.GeneratedAt.UTC().Format(time.RFC3339),
 			e.Tenant, e.Article,
 			e.ManifestsAffected, e.DeploymentsAffected, short)
 	}

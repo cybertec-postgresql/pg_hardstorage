@@ -30,6 +30,15 @@ pass --tombstone-grace 0 to restore the historical immediate-
 collection behaviour.
 
 .PP
+A soft-deleted backup's manifest, replica copy and tombstone stay
+longer, so \fBbackup undelete --force\fR can still recover what it
+contained: --apply removes them once the deletion is older than
+--deleted-manifest-retention (default 7 days, never less than
+--tombstone-grace; negative keeps them forever), after a sweep that ran
+to the end. The dry-run lists them. A soft-deleted backup under legal
+hold, or one a live incremental still descends from, is kept.
+
+.PP
 Either pass  as a positional, or via --repo. The latter form
 keeps the command shape consistent with other subcommands (rotate,
 list, etc.) for scripting.
@@ -46,6 +55,10 @@ only. See \fBpg_hardstorage approval\fR\&.
 .PP
 \fB--apply\fP[=false]
 	actually delete the orphan chunks (default: dry-run)
+
+.PP
+\fB--deleted-manifest-retention\fP=168h0m0s
+	how long after deletion a soft-deleted backup's manifest is kept (for \fBbackup undelete --force\fR forensics) before --apply removes it; never less than --tombstone-grace; negative keeps them forever
 
 .PP
 \fB-h\fP, \fB--help\fP[=false]
@@ -78,14 +91,6 @@ only. See \fBpg_hardstorage approval\fR\&.
 	path to config file (default: XDG/FHS lookup)
 
 .PP
-\fB--cpu-profile\fP=""
-	write a pprof CPU profile to this path for the duration of the command (\fBgo tool pprof <path>\fR to analyse). Off when empty.
-
-.PP
-\fB--mem-profile\fP=""
-	write a pprof heap profile to this path at command exit. Off when empty.
-
-.PP
 \fB--no-color\fP[=false]
 	disable ANSI color in text output
 
@@ -98,20 +103,12 @@ only. See \fBpg_hardstorage approval\fR\&.
 	OpenTelemetry OTLP/HTTP endpoint (e.g. http://otel-collector:4318); empty disables tracing
 
 .PP
-\fB--otel-stdout\fP[=false]
-	also export OpenTelemetry traces to stderr (useful for dev)
-
-.PP
 \fB-o\fP, \fB--output\fP=""
 	output format: text|json|ndjson|yaml|template|csv|markdown|html|tap|junit|pdf (default: text on TTY, json off-TTY)
 
 .PP
-\fB--profile-port\fP=0
-	if non-zero, expose net/http/pprof on 127.0.0.1: for live profiling of long-running commands (e.g. \fBgo tool pprof http://127.0.0.1:6060/debug/pprof/profile?seconds=30\fR). Off when zero.
-
-.PP
 \fB-q\fP, \fB--quiet\fP[=false]
-	suppress non-essential output
+	print only warnings, errors and the result: progress and informational events are not shown (sinks and the audit log still get them)
 
 .PP
 \fB--template\fP=""

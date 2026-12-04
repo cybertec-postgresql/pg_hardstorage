@@ -159,6 +159,20 @@ func runCLIRun(ctx context.Context, st scenario.Step, idx int, state *runState, 
 		stopAfter = d
 	}
 
+	if st.SkipUnless != "" {
+		switch st.SkipUnless {
+		case "systemd":
+			if out, err := exec.CommandContext(ctx, "systemctl", "show", "-p", "LoadState", "--value",
+				"systemd-journald.service").Output(); err != nil || strings.TrimSpace(string(out)) != "loaded" {
+				return StepResult{Index: idx, Kind: st.Kind, Pass: true,
+					Message: "cli_run: skipped (host has no reachable systemd bus)"}
+			}
+		default:
+			return StepResult{Index: idx, Kind: st.Kind, Pass: false,
+				Message: fmt.Sprintf("cli_run: unknown skip_unless %q (known: systemd)", st.SkipUnless)}
+		}
+	}
+
 	expectExit := 0
 	if st.ExpectExit != nil {
 		expectExit = *st.ExpectExit

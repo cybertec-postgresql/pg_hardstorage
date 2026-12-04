@@ -71,7 +71,7 @@ func swapStanzaLookup(f func(string) stanzaSettings) func() {
 func missingStanzaHint(stanza string, missing []string) error {
 	return fmt.Errorf(
 		"pg-hardstorage-pgbackrest: --stanza=%s: no %v on the command line and no `deployments.%s` in pg_hardstorage.yaml — "+
-			"convert your pgbackrest.conf once with `pg_hardstorage compat translate --from pgbackrest <config-path> --out-file <pg_hardstorage.yaml>`, "+
+			"convert your pgbackrest.conf once with `pg_hardstorage compat translate --from pgbackrest <config-path> --out <pg_hardstorage.yaml>`, "+
 			"or pass the pg1-*/repo1-* flags explicitly",
 		stanza, missing, stanza)
 }

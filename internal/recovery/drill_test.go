@@ -427,7 +427,7 @@ func TestDrill_PhasesRecorded(t *testing.T) {
 	}
 }
 
-// TestDrill_RTOEstimate_Surfaced: --rto-seconds carries through
+// TestDrill_RTOEstimate_Surfaced: --rto carries through
 // to the report.
 func TestDrill_RTOEstimate_Surfaced(t *testing.T) {
 	w := setupDrillWorld(t)

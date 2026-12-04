@@ -40,7 +40,7 @@ deployment's latest backup `StoppedAt` against the target.
 
 ## Duration syntax
 
-Both Go-style and the `<N>d` shorthand are accepted:
+Both Go-style and the `<N>d` / `<N>w` shorthand are accepted:
 
 | Input | Meaning |
 | --- | --- |
@@ -48,6 +48,12 @@ Both Go-style and the `<N>d` shorthand are accepted:
 | `1h` | 1 hour |
 | `24h` | 24 hours |
 | `7d` | 7 days (shorthand; Go's stdlib doesn't support `d` natively, but the binary does) |
+| `2w` | 14 days |
+
+The same syntax is used by every RPO / RTO flag: `slo set --rpo/--rto`,
+`recovery readiness --rpo/--rto` and `recovery drill --rto`. The older
+integer `--rpo-seconds` / `--rto-seconds` on the two `recovery`
+commands still work but are deprecated.
 
 ---
 
@@ -130,11 +136,38 @@ the actual is `—`. Wire `recovery drill` into a scheduled
 job for measured RTO:
 
 ```sh
-pg_hardstorage recovery drill <deployment>
+pg_hardstorage recovery drill <deployment> --repo <url> --rto 30m
 ```
+
+`--rto` sets the target the drill's measured restore time is compared
+against (without it there is no comparison). The drill restores into a
+temporary directory under `$TMPDIR`; on a large database point
+`--temp-base` at a filesystem with room for a full restore. It needs
+Docker for the `pg_verifybackup` sandbox: in an air-gapped site pass
+`--image` with a mirrored `postgres:<major>` image, or `--skip-verify`
+for a Docker-free run that still measures the restore phase.
 
 The drill records actual RTO + writes an audit event
 (`recovery.drill_completed`) the SLO report can consume.
+
+### Checking readiness against the targets
+
+`recovery readiness` scores one deployment against its targets: backup
+age against the RPO, an RTO estimate from the latest backup's size,
+verification freshness, KEK reachability and WAL coverage.
+
+```sh
+pg_hardstorage recovery readiness db1 --repo <url>
+pg_hardstorage recovery readiness db1 --repo <url> --rpo 15m --rto 1h -o markdown > readiness.md
+```
+
+It reads the targets from `slo set` by default; `--rpo` / `--rto`
+override them for one run (`0` = no target check). The RTO estimate
+assumes 160 MiB/s restore throughput; set `--assumed-throughput` to
+what your last drill measured (e.g. `--assumed-throughput 400MiB`).
+A verification record older than `--staleness` (default `7d`) counts as
+stale. On a host without the keyring, `--no-encryption` skips the KEK
+check instead of failing it.
 
 ---
 

@@ -18,6 +18,7 @@ import (
 	"os"
 
 	"github.com/cybertec-postgresql/pg_hardstorage/internal/config"
+	"github.com/cybertec-postgresql/pg_hardstorage/internal/memlimit"
 	"github.com/cybertec-postgresql/pg_hardstorage/internal/paths"
 	"github.com/cybertec-postgresql/pg_hardstorage/internal/simple"
 	"github.com/cybertec-postgresql/pg_hardstorage/internal/simple/prompt"
@@ -26,6 +27,7 @@ import (
 )
 
 func main() {
+	memlimit.Apply()
 	// Two — and only two — accepted flags.  Anything else is a
 	// usage error.  Rolling our own parse keeps the binary's "no
 	// flags" promise honest (no Cobra, no pflag, no surprise

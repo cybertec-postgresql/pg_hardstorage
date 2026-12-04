@@ -298,3 +298,48 @@ func itoa(n int) string {
 	}
 	return string(buf[i:])
 }
+
+// Options.SizeOnly (restore --db-exclude's zeroed files): the named
+// file skips the checksum but must still exist with the right size;
+// every other file is still hashed.
+func TestVerify_SizeOnly(t *testing.T) {
+	original := []byte("relation data\n")
+	zeroed := make([]byte, len(original))
+	root := writeFiles(t, map[string][]byte{"base/16385/16401": zeroed, "keep": original})
+	manifest := []byte(`{
+		"PostgreSQL-Backup-Manifest-Version": 1,
+		"Files": [
+			{"Path": "base/16385/16401", "Size": ` + itoa(len(original)) + `,
+			 "Checksum-Algorithm": "SHA256", "Checksum": "` + sha256Hex(original) + `"},
+			{"Path": "keep", "Size": ` + itoa(len(original)) + `,
+			 "Checksum-Algorithm": "SHA256", "Checksum": "` + sha256Hex(original) + `"}
+		]
+	}`)
+	sizeOnly := verifybackup.Options{SizeOnly: func(p string) bool { return p == "base/16385/16401" }}
+	res, err := verifybackup.VerifyWithOptions(context.Background(), manifest, root, sizeOnly)
+	if err != nil {
+		t.Fatalf("size-only file failed verification: %v", err)
+	}
+	if res.FilesChecked != 2 || res.FilesSizeOnly != 1 {
+		t.Errorf("checked=%d sizeOnly=%d, want 2/1", res.FilesChecked, res.FilesSizeOnly)
+	}
+	if _, err := verifybackup.Verify(context.Background(), manifest, root); err == nil {
+		t.Error("without SizeOnly the zeroed file passed")
+	}
+	if err := os.WriteFile(filepath.Join(root, "base/16385/16401"), zeroed[:3], 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := verifybackup.VerifyWithOptions(context.Background(), manifest, root, sizeOnly); err == nil ||
+		!strings.Contains(err.Error(), "size mismatch") {
+		t.Errorf("size-only file with the wrong size: err = %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "keep"), zeroed, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "base/16385/16401"), zeroed, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := verifybackup.VerifyWithOptions(context.Background(), manifest, root, sizeOnly); err == nil {
+		t.Error("SizeOnly leaked to a file it does not name")
+	}
+}

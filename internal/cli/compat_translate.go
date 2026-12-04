@@ -22,10 +22,12 @@ import (
 // pg_hardstorage.yaml, and surfaces a stderr summary of the
 // settings that didn't make it across.
 //
-// The file is written to --out-file (default: stdout).  We
+// The file is written to --out (default: stdout).  We
 // never overwrite a non-empty target without --force.
 //
-// The flag is --out-file and NOT --output: the root command owns a
+// The flag is --out (as on `audit export-bundle`, `repo bundle
+// export`, `llm export-session`; --out-file, its name in v1.4/v1.5,
+// is a deprecated alias) and NOT --output: the root command owns a
 // persistent -o/--output that selects the output FORMAT, and
 // installDispatcher resolves it with cmd.Flags().GetString("output"),
 // which reaches a same-named local flag first.  A local --output here
@@ -42,7 +44,7 @@ func newCompatTranslateCmd() *cobra.Command {
 		force  bool
 	)
 	c := &cobra.Command{
-		Use:   "translate --from <tool> <config-path> [--out-file <path>]",
+		Use:   "translate --from <tool> <config-path> [--out <path>]",
 		Short: "Convert a legacy config to pg_hardstorage.yaml",
 		Long: `translate reads a legacy backup-tool config file (today:
 pgBackRest's pgbackrest.conf, Barman's barman.conf, or a
@@ -58,8 +60,9 @@ operator can review.`,
 	}
 	c.Flags().StringVar(&from, "from", "",
 		"source tool: pgbackrest|barman|walg (required)")
-	c.Flags().StringVar(&output, "out-file", "",
+	c.Flags().StringVar(&output, "out", "",
 		"write the rendered YAML to this path (default: stdout)")
+	deprecatedFlagAlias(c.Flags(), "out", "out-file")
 	c.Flags().BoolVar(&force, "force", false,
 		"overwrite an existing output file")
 	_ = c.MarkFlagRequired("from")

@@ -173,7 +173,7 @@ func (b repoAuditBody) WriteText(w io.Writer) error {
 		}
 	}
 	fmt.Fprintf(bw, "  Audited:   %s in %d ms\n",
-		r.GeneratedAt.Format(time.RFC3339), r.DurationMS)
+		r.GeneratedAt.UTC().Format(time.RFC3339), r.DurationMS)
 	if r.DeploymentFilter != "" {
 		fmt.Fprintf(bw, "  Filter:    deployment %q\n", r.DeploymentFilter)
 	}
@@ -274,7 +274,7 @@ func (b repoAuditBody) WriteText(w io.Writer) error {
 		if r.Chain.AnchorCount > 0 {
 			fmt.Fprintf(bw, "  Anchors:          %d\n", r.Chain.AnchorCount)
 			fmt.Fprintf(bw, "  Last anchored:    %s",
-				r.Chain.LastAnchorAt.Format(time.RFC3339))
+				r.Chain.LastAnchorAt.UTC().Format(time.RFC3339))
 			if r.Chain.LastAnchorAgeMS > 0 {
 				fmt.Fprintf(bw, " (%s ago)",
 					(time.Duration(r.Chain.LastAnchorAgeMS) * time.Millisecond).Truncate(time.Second))

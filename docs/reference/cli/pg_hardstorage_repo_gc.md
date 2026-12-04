@@ -31,6 +31,14 @@ Operators willing to accept the audit-flagged race (v23 #3) can
 pass --tombstone-grace 0 to restore the historical immediate-
 collection behaviour.
 
+A soft-deleted backup's manifest, replica copy and tombstone stay
+longer, so `backup undelete --force` can still recover what it
+contained: --apply removes them once the deletion is older than
+--deleted-manifest-retention (default 7 days, never less than
+--tombstone-grace; negative keeps them forever), after a sweep that ran
+to the end. The dry-run lists them. A soft-deleted backup under legal
+hold, or one a live incremental still descends from, is kept.
+
 Either pass <url> as a positional, or via --repo. The latter form
 keeps the command shape consistent with other subcommands (rotate,
 list, etc.) for scripting.
@@ -48,29 +56,26 @@ pg_hardstorage repo gc <url> [flags]
 ### Options
 
 ```
-      --apply                      actually delete the orphan chunks (default: dry-run)
-  -h, --help                       help for gc
-      --min-chunk-age duration     minimum age an unreferenced chunk (and stale staging file) must reach before --apply reaps it; defends an in-flight backup whose manifest hasn't committed yet (pass 0 to disable) (default 24h0m0s)
-      --repo string                repository URL — must already exist (positional <url> is also accepted)
-      --require-approval string    approval request ID that must be in approved state for repo.gc + this URL (n-of-m gate; --apply only)
-      --tombstone-grace duration   minimum tombstone age before the manifest's chunks become GC candidates (defends Undelete-after-delete; pass 0 to disable) (default 24h0m0s)
+      --apply                                                actually delete the orphan chunks (default: dry-run)
+      --deleted-manifest-retention backup undelete --force   how long after deletion a soft-deleted backup's manifest is kept (for backup undelete --force forensics) before --apply removes it; never less than --tombstone-grace; negative keeps them forever (default 168h0m0s)
+  -h, --help                                                 help for gc
+      --min-chunk-age duration                               minimum age an unreferenced chunk (and stale staging file) must reach before --apply reaps it; defends an in-flight backup whose manifest hasn't committed yet (pass 0 to disable) (default 24h0m0s)
+      --repo string                                          repository URL — must already exist (positional <url> is also accepted)
+      --require-approval string                              approval request ID that must be in approved state for repo.gc + this URL (n-of-m gate; --apply only)
+      --tombstone-grace duration                             minimum tombstone age before the manifest's chunks become GC candidates (defends Undelete-after-delete; pass 0 to disable) (default 24h0m0s)
 ```
 
 ### Options inherited from parent commands
 
 ```
-      --airgapped airgapped: strict                                                       refuse outbound endpoints (LLM providers, sinks, OTLP collectors) outside loopback / RFC1918 / explicit airgap.allowlist. Also enabled by PG_HARDSTORAGE_AIRGAPPED=1 or airgapped: strict in the config file.
-  -c, --config string                                                                     path to config file (default: XDG/FHS lookup)
-      --cpu-profile go tool pprof <path>                                                  write a pprof CPU profile to this path for the duration of the command (go tool pprof <path> to analyse). Off when empty.
-      --mem-profile string                                                                write a pprof heap profile to this path at command exit. Off when empty.
-      --no-color                                                                          disable ANSI color in text output
-      --on-error-llm                                                                      on a structured-error failure, drop into the matching LLM helper skill (auto_on_error trigger). Also enabled by PG_HARDSTORAGE_ON_ERROR_LLM=1.
-      --otel-endpoint string                                                              OpenTelemetry OTLP/HTTP endpoint (e.g. http://otel-collector:4318); empty disables tracing
-      --otel-stdout                                                                       also export OpenTelemetry traces to stderr (useful for dev)
-  -o, --output string                                                                     output format: text|json|ndjson|yaml|template|csv|markdown|html|tap|junit|pdf (default: text on TTY, json off-TTY)
-      --profile-port go tool pprof http://127.0.0.1:6060/debug/pprof/profile?seconds=30   if non-zero, expose net/http/pprof on 127.0.0.1:<port> for live profiling of long-running commands (e.g. go tool pprof http://127.0.0.1:6060/debug/pprof/profile?seconds=30). Off when zero.
-  -q, --quiet                                                                             suppress non-essential output
-      --template string                                                                   Go text/template applied when --output template (or implied if --template is set without --output)
+      --airgapped airgapped: strict   refuse outbound endpoints (LLM providers, sinks, OTLP collectors) outside loopback / RFC1918 / explicit airgap.allowlist. Also enabled by PG_HARDSTORAGE_AIRGAPPED=1 or airgapped: strict in the config file.
+  -c, --config string                 path to config file (default: XDG/FHS lookup)
+      --no-color                      disable ANSI color in text output
+      --on-error-llm                  on a structured-error failure, drop into the matching LLM helper skill (auto_on_error trigger). Also enabled by PG_HARDSTORAGE_ON_ERROR_LLM=1.
+      --otel-endpoint string          OpenTelemetry OTLP/HTTP endpoint (e.g. http://otel-collector:4318); empty disables tracing
+  -o, --output string                 output format: text|json|ndjson|yaml|template|csv|markdown|html|tap|junit|pdf (default: text on TTY, json off-TTY)
+  -q, --quiet                         print only warnings, errors and the result: progress and informational events are not shown (sinks and the audit log still get them)
+      --template string               Go text/template applied when --output template (or implied if --template is set without --output)
 ```
 
 ### SEE ALSO

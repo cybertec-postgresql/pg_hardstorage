@@ -77,14 +77,14 @@ func TestIntegration_RestoreNonDefaultTablespace_VerifyPasses(t *testing.T) {
 
 	// Restore with the tablespace remapped to a host directory. --verify
 	// require runs the in-process pg_verifybackup (the gate that failed in
-	// #50); --verify-restore off skips the pg_ctl smoke test (host PG major
+	// #50); --start-check off skips the pg_ctl smoke test (host PG major
 	// may differ from the container's — orthogonal to this bug).
 	target := filepath.Join(t.TempDir(), "restored")
 	hostTS := filepath.Join(t.TempDir(), "tbs1")
 	out, stderr, exit := runCmd(t, "restore", "pg", "latest",
 		"--repo", repoURL, "--target", target,
 		"--tablespace-mapping="+tsDirInContainer+"="+hostTS,
-		"--verify", "skip", "--verify-restore", "off")
+		"--verify", "skip", "--start-check", "off")
 	if exit != 0 {
 		t.Fatalf("restore FAILED (issue #50 not fixed): exit=%d\nstdout:\n%s\nstderr:\n%s", exit, out, stderr)
 	}

@@ -107,8 +107,9 @@ than failing the inspect; the manifest-summary fields stay valid.`,
 	}
 	c.Flags().StringVar(&repoURL, "repo", "", "repository URL (required)")
 	_ = c.MarkFlagRequired("repo")
-	c.Flags().StringVar(&backupID, "backup", "latest",
+	c.Flags().StringVar(&backupID, "backup-id", "latest",
 		"backup ID, or `latest` for the most recent committed backup")
+	deprecatedFlagAlias(c.Flags(), "backup-id", "backup")
 	c.Flags().StringVar(&tablesRaw, "tables", "",
 		"comma-separated table list (qualified, e.g. public.users)")
 	c.Flags().StringVar(&pgConn, "pg-connection", "",
@@ -517,8 +518,9 @@ restore. Use full ` + "`pg_hardstorage restore`" + ` + pg_dump.`,
 	}
 	c.Flags().StringVar(&repoURL, "repo", "", "repository URL (required)")
 	_ = c.MarkFlagRequired("repo")
-	c.Flags().StringVar(&backupID, "backup", "latest",
+	c.Flags().StringVar(&backupID, "backup-id", "latest",
 		"backup ID, or `latest` for the most recent committed backup")
+	deprecatedFlagAlias(c.Flags(), "backup-id", "backup")
 	c.Flags().StringVar(&tables, "tables", "",
 		"comma-separated qualified tables (required, e.g. public.users,public.events)")
 	c.Flags().StringVar(&target, "target", "",
@@ -576,7 +578,7 @@ func runPartialRestore(cmd *cobra.Command, deployment string, f partialRestoreFl
 		return output.NewError("internal", err.Error()).Wrap(err)
 	}
 
-	// Resolve --backup latest if needed (mirrors what restore does).
+	// Resolve --backup-id latest if needed (mirrors what restore does).
 	backupID := f.backupID
 	if backupID == "" || backupID == "latest" {
 		_, sp, err := openRepo(cmd.Context(), f.repoURL)

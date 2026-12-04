@@ -23,6 +23,7 @@ import (
 	"github.com/cybertec-postgresql/pg_hardstorage/internal/plugin/storage"
 	"github.com/cybertec-postgresql/pg_hardstorage/internal/repo"
 	"github.com/cybertec-postgresql/pg_hardstorage/internal/restore"
+	"github.com/cybertec-postgresql/pg_hardstorage/internal/restore/dbselect"
 	"github.com/cybertec-postgresql/pg_hardstorage/internal/restore/naturaltime"
 	"github.com/cybertec-postgresql/pg_hardstorage/internal/restore/postverify"
 	"github.com/cybertec-postgresql/pg_hardstorage/internal/restore/walfetchcmd"
@@ -49,7 +50,7 @@ Refuses to write into a non-empty target unless --force is passed.
 Use --preview to inspect what a real restore would do without
 touching disk. Use --verify=auto|skip|require to control the post-
 restore pg_verifybackup gate; it runs on the directory exactly as
-restored, before the --verify-restore boot test. The boot test starts
+restored, before the --start-check boot test. The boot test starts
 PostgreSQL in the target with a private socket, log and trust-only
 pg_hba (the restored pg_hba.conf is not consulted) and puts back
 postgresql.auto.conf afterwards; what remains is what a first start
@@ -70,7 +71,24 @@ to postgresql.auto.conf. The restore_command points back at this
 binary's wal-fetch shim. Recovery settings a previous restore left in
 the backed-up postgresql.auto.conf are removed, and every recovery
 target the new block does not set is reset to '', so inherited
-targets never combine with the requested one.`,
+targets never combine with the requested one.
+
+Selective restore (pgBackRest's --db-include):
+  --db-include app            restore only database "app" (repeatable)
+  --db-exclude scratch        restore everything except "scratch" (repeatable)
+
+global/ and the system databases (template0, template1, postgres) are
+always restored. The data files of every database left out (all but
+its PG_VERSION) are written as zero-filled sparse files of their
+original size, without being downloaded: PostgreSQL starts and replays
+WAL (PITR works), refuses connections to those databases, and lets you
+DROP DATABASE them once the cluster is up. Names are resolved from the
+backup's own pg_database catalog; a numeric database OID is accepted
+too, and an unknown name is refused with the list of databases the
+backup contains. Databases created after the backup was taken appear
+through WAL replay and are always restored. An incremental chain is
+merged in full and the selection applied to the merged result (no
+download saving). Not available with --preview or --control-plane.`,
 		Args:         cobra.ExactArgs(2),
 		SilenceUsage: true,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -99,10 +117,11 @@ targets never combine with the requested one.`,
 	c.Flags().BoolVar(&opts.preview, "preview", false,
 		"plan the restore but do not write anything")
 	c.Flags().StringVar(&opts.verifyMode, "verify", "auto",
-		"post-restore pg_verifybackup gate: auto|skip|require")
-	c.Flags().StringVar(&opts.verifyRestoreMode, "verify-restore", "auto",
-		"post-restore CLUSTER-START smoke test: off|auto|required|dump (catches issue-#7-class "+
-			"empty-dirs / permissions / startup failures that pg_verifybackup cannot)")
+		"post-restore pg_verifybackup check of the restored files: auto|off|required")
+	c.Flags().StringVar(&opts.verifyRestoreMode, "start-check", "auto",
+		"post-restore cluster-start smoke test: auto|off|required|dump (catches empty-dirs / "+
+			"permissions / startup failures that pg_verifybackup cannot)")
+	deprecatedFlagAlias(c.Flags(), "start-check", "verify-restore")
 	c.Flags().StringVar(&opts.toTime, "to", "",
 		"recover up to this time (natural language or RFC3339)")
 	c.Flags().StringVar(&opts.toLSN, "to-lsn", "",
@@ -133,6 +152,12 @@ targets never combine with the requested one.`,
 		"redirect EVERY non-default tablespace under one absolute parent directory: tablespace <oid> is restored to "+
 			"<dir>/<oid> (pgBackRest's --tablespace-map-all). Covers tablespaces added after the command was scripted; "+
 			"an explicit --tablespace-mapping for a tablespace wins. Example: --tablespace-mapping-all=/restore/tablespaces")
+	c.Flags().StringArrayVar(&opts.dbInclude, "db-include", nil,
+		"restore only this database (name or OID; repeatable); the system databases are always restored and every other "+
+			"database's relation files are written as zero-filled sparse files (drop those databases afterwards). Mutually exclusive with --db-exclude")
+	c.Flags().StringArrayVar(&opts.dbExclude, "db-exclude", nil,
+		"restore every database except this one (name or OID; repeatable): its relation files are written as zero-filled "+
+			"sparse files (drop it afterwards). template0, template1 and postgres cannot be excluded. Mutually exclusive with --db-include")
 	registerDispatchFlags(c, &opts.dispatch)
 	return c
 }
@@ -172,6 +197,11 @@ type restoreOpts struct {
 	// tablespaceMapAll is --tablespace-mapping-all: one parent directory
 	// every tablespace not named by --tablespace-mapping is moved under.
 	tablespaceMapAll string
+
+	// dbInclude / dbExclude are --db-include / --db-exclude (names or
+	// OIDs; at most one of the two). See restore.Options.Databases.
+	dbInclude []string
+	dbExclude []string
 
 	// skipGapCheck bypasses the WAL-gap pre-flight when
 	// the operator has validated restore safety some other way
@@ -228,6 +258,18 @@ func runRestore(cmd *cobra.Command, opts restoreOpts) error {
 	// started recovery on the remote agent).
 	if err := validateRestoreTargets(&opts); err != nil {
 		return err
+	}
+	dbSel := dbselect.Selection{Include: opts.dbInclude, Exclude: opts.dbExclude}
+	if err := dbSel.Validate(); err != nil {
+		return output.NewError("usage.bad_db_selection", "restore: "+err.Error()).Wrap(output.ErrUsage)
+	}
+	if !dbSel.Empty() && opts.dispatch.controlPlane != "" {
+		return output.NewError("usage.bad_db_selection",
+			"restore: --db-include / --db-exclude are not supported with control-plane dispatch; run the restore locally").Wrap(output.ErrUsage)
+	}
+	if !dbSel.Empty() && opts.preview {
+		return output.NewError("usage.bad_db_selection",
+			"restore: --db-include / --db-exclude are not supported with --preview (database names are resolved from the backup's data at restore time)").Wrap(output.ErrUsage)
 	}
 	fetchConcurrency, err := fetchConcurrencyFlag(cmd)
 	if err != nil {
@@ -467,6 +509,7 @@ func runRestore(cmd *cobra.Command, opts restoreOpts) error {
 		TablespaceMapAll:    tsMapAll,
 		ChainStagingRoot:    opts.chainStagingRoot,
 		ResetChainStaging:   opts.resetChainStaging,
+		Databases:           dbSel,
 		VerifyMode:          opts.verifyRestoreMode,
 		// pg_verifybackup runs INSIDE Restore, before the boot test:
 		// booting runs recovery in the target (pg_control rewritten,
@@ -565,6 +608,7 @@ func runRestore(cmd *cobra.Command, opts restoreOpts) error {
 		DurationMS:        res.Duration.Milliseconds(),
 		Verify:            verify,
 		Recovery:          recoveryResultFromOpts(recovery),
+		DatabaseSelection: res.DatabaseSelection,
 	}
 	if autoResolved {
 		body.AutoResolved = true
@@ -890,6 +934,9 @@ type restoreResultBody struct {
 	// TablespaceMapAll echoes --tablespace-mapping-all: every tablespace
 	// not listed in TablespaceRemap was restored to <this>/<oid>.
 	TablespaceMapAll string `json:"tablespace_map_all,omitempty"`
+	// DatabaseSelection reports --db-include / --db-exclude: which
+	// databases kept their data and which were zeroed (drop those).
+	DatabaseSelection *restore.DatabaseSelection `json:"database_selection,omitempty"`
 }
 
 // tablespaceRemapRow surfaces one OLD→NEW path remap in the
@@ -988,6 +1035,13 @@ func (b restoreResultBody) WriteText(w io.Writer) error {
 		fmt.Fprintf(bw, "    Action:       %s\n", b.Recovery.Action)
 		fmt.Fprintf(bw, "    Timeline:     %s\n", b.Recovery.Timeline)
 		fmt.Fprintf(bw, "    Inclusive:    %t", b.Recovery.Inclusive)
+	}
+	if s := b.DatabaseSelection; s != nil {
+		fmt.Fprintf(bw, "\n  Databases restored: %s", dbselect.FormatDatabases(s.Restored))
+		fmt.Fprintf(bw, "\n  Databases excluded: %s (%d files zeroed)", dbselect.FormatDatabases(s.Excluded), s.ZeroedFiles)
+		if len(s.Excluded) > 0 {
+			fmt.Fprintf(bw, "\n    Excluded databases are unusable; drop them once the cluster is up (DROP DATABASE).")
+		}
 	}
 	_, err := io.WriteString(w, bw.String())
 	return err

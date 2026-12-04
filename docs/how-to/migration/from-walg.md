@@ -94,7 +94,7 @@ and dispatches to native pg_hardstorage commands.
 #    .env file (or your /etc/default/wal-g) and emits YAML.
 pg_hardstorage compat translate --from walg \
     /etc/default/wal-g \
-    --out-file /etc/pg_hardstorage/pg_hardstorage.yaml
+    --out /etc/pg_hardstorage/pg_hardstorage.yaml
 
 # 3. Review the YAML — every unmapped WALG_ setting surfaces
 #    as a comment + on stderr (secret values such as

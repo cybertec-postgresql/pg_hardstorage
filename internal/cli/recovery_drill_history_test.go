@@ -292,7 +292,7 @@ func TestRecoveryDrillHistory_MarkdownFormat(t *testing.T) {
 	runDrillsForHistory(t, w, "db1", 1)
 
 	stdout, _, exit := runCLI(t, "recovery", "drill", "history",
-		"--repo", w.repoURL, "--format", "markdown", "-o", "text")
+		"--repo", w.repoURL, "-o", "markdown")
 	if exit != int(output.ExitOK) {
 		t.Fatalf("exit = %d", exit)
 	}
@@ -317,7 +317,7 @@ func TestRecoveryDrillHistory_HelpDiscoverable(t *testing.T) {
 	stdout, _, _ = runCLI(t, "recovery", "drill", "history", "--help")
 	for _, want := range []string{
 		"--verdict", "--since", "--until", "--limit",
-		"--reverse", "--summarize", "--format",
+		"--reverse", "--summarize", "-o markdown",
 	} {
 		if !strings.Contains(stdout, want) {
 			t.Errorf("recovery drill history --help missing %q:\n%s", want, stdout)

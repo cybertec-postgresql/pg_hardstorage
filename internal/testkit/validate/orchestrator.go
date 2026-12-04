@@ -54,6 +54,15 @@ type RunOptions struct {
 // deadline. A var so tests can shrink it.
 var recoveryTimeout = 10 * time.Minute
 
+// backupOpTimeout bounds a single backup dispatch. The soak previously bound a
+// backup only by the run-wide deadline and the agent's progress-based
+// --stall-timeout, so a backup wedged outside progress tracking — a
+// slow-trickle hang — held the cell's goroutine (and, via the retention
+// gate, the whole fleet) for the rest of the run. A hard per-op bound fails
+// it fast as a transient; the next dispatch retries, and a persistently
+// wedged cell still trips the MaxBackupGap cell_down floor.
+var backupOpTimeout = 30 * time.Minute
+
 // defaultSetupConcurrency is the fallback applied when
 // RunOptions.SetupConcurrency == 0.  Picked to keep a
 // reasonable host responsive during the bring-up storm of
@@ -612,7 +621,13 @@ func runCellLoop(
 					midRes = applyDuringBackup(ctx, cell, *midBackup, backupDone,
 						func() { emit(Event{Cell: cr.Name, Op: "fault_apply", Iteration: iter, Detail: midBackup.Action}) })
 				}
-				id, err := cell.TakeBackup(ctx)
+				backupCtx := ctx
+				backupCancel := func() {}
+				if backupOpTimeout > 0 {
+					backupCtx, backupCancel = context.WithTimeout(ctx, backupOpTimeout)
+				}
+				id, err := cell.TakeBackup(backupCtx)
+				backupCancel()
 				close(backupDone)
 				if midRes != nil {
 					// Settle the fault before scoring the backup, so every
@@ -656,6 +671,37 @@ func runCellLoop(
 							return true
 						}
 					}
+				case err != nil && backupCtx.Err() == context.DeadlineExceeded:
+					// A single backup dispatch outlived backupOpTimeout while
+					// the run itself is still alive — a wedged backup, not a
+					// run-shutdown artifact (that is the ctx.Err() case above).
+					// Score it as a transient and retry at the next dispatch,
+					// mirroring the backup_io_starved posture: a persistently
+					// wedged cell still trips the MaxBackupGap cell_down floor.
+					cr.BackupsFailed++
+					backupsDispatched++
+					emit(Event{Cell: cr.Name, Op: "backup_op_timeout",
+						Iteration: iter, Err: err.Error()})
+				case isIOStarvedFailure(err):
+					// A backup that made no progress for --stall-timeout
+					// because the HOST'S disk is saturated is the
+					// product's own sizing signal, not a defect: the
+					// agent's documented suggestion is "reduce
+					// concurrent backup load". On a saturated 21-cell
+					// host EVERY cell's backup hit it in the first
+					// 49 minutes and, scored as a cell-failure, each
+					// cell aborted on its first one — killing the
+					// whole 8h run before a single retention window
+					// had even opened. Record it as a transient and
+					// retry at the next dispatch (the failed attempt's
+					// backup lease expires within its TTL), mirroring
+					// the backup_skipped_cell_down posture. A cell
+					// whose backups io_starve for MaxBackupGap in a
+					// row still fails via the cell_down floor below.
+					cr.BackupsFailed++
+					backupsDispatched++
+					emit(Event{Cell: cr.Name, Op: "backup_io_starved",
+						Iteration: iter, Err: err.Error()})
 				case isSourceCorruptionFailure(err):
 					// PostgreSQL refused the backup because the SOURCE
 					// data is damaged — a page that failed its checksum,
@@ -954,4 +1000,18 @@ func isSourceCorruptionFailure(err error) bool {
 		}
 	}
 	return strings.Contains(msg, "XX001") || strings.Contains(msg, "XX002")
+}
+
+// isIOStarvedFailure reports whether a backup error is the agent's
+// own "no progress for --stall-timeout" sizing signal — the host's
+// disk (or the backup's network sink) was saturated and the backup
+// could not advance. It is transient host pressure, not a product
+// defect, so the cell loop retries it at the next dispatch instead of
+// aborting the cell (see the case in runCellLoop). The runtime shells
+// out and carries the code in the captured JSON, so match the string.
+func isIOStarvedFailure(err error) bool {
+	if err == nil {
+		return false
+	}
+	return strings.Contains(err.Error(), "backup.io_starved")
 }

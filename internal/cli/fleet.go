@@ -167,7 +167,7 @@ func (b fleetSearchBody) WriteText(w io.Writer) error {
 	for _, h := range b.Hits {
 		fmt.Fprintf(tw, "  %s\t%s\t%s\t%d\t%d\t%s\t%d\n",
 			h.Deployment, h.BackupID, h.Type, h.PGVersion, h.Timeline,
-			h.StartedAt.Format(time.RFC3339), h.Files)
+			h.StartedAt.UTC().Format(time.RFC3339), h.Files)
 	}
 	if err := tw.Flush(); err != nil {
 		return err

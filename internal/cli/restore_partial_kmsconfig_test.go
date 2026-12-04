@@ -93,7 +93,7 @@ func TestPartialRestore_CloudKMS_PassesKMSConfigToProvider(t *testing.T) {
 
 	target := filepath.Join(tmp, "extract")
 	stdout, stderr, exit := runCLI(t, "partial", "restore", "db1",
-		"--repo", w.repoURL, "--backup", id,
+		"--repo", w.repoURL, "--backup-id", id,
 		"--tables", "public.users", "--relfilenode-map", mapPath,
 		"--target", target,
 		"--kms-config", "region=ap-south-1", "-o", "json")

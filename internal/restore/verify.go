@@ -41,7 +41,7 @@ func ParseVerifyMode(s string) (VerifyMode, error) {
 		return VerifyRequire, nil
 	}
 	return "", output.NewError("usage.bad_verify_mode",
-		fmt.Sprintf("verify: unknown mode %q (auto|skip|require)", s)).Wrap(output.ErrUsage)
+		fmt.Sprintf("verify: unknown mode %q (auto|off|required)", s)).Wrap(output.ErrUsage)
 }
 
 // VerifyResult is the structured outcome of a verification attempt.
@@ -101,7 +101,12 @@ func (v *VerifyResult) UnmarshalJSON(b []byte) error {
 //
 // Verify never returns an error for the auto-skipped-tool case. The
 // caller decides what to do with VerifyResult.Status.
-func Verify(ctx context.Context, target string, mode VerifyMode) (*VerifyResult, error) {
+//
+// ignore lists data-directory-relative paths pg_verifybackup must skip
+// (its -i option): restore --db-include / --db-exclude passes the
+// directories of excluded databases, whose relation files are zeroed
+// on purpose.
+func Verify(ctx context.Context, target string, mode VerifyMode, ignore ...string) (*VerifyResult, error) {
 	res := &VerifyResult{Mode: mode}
 	switch mode {
 	case VerifySkip:
@@ -136,7 +141,11 @@ func Verify(ctx context.Context, target string, mode VerifyMode) (*VerifyResult,
 	// data directory legitimately has no WAL segments yet. Without -n,
 	// pg_verifybackup fails every normal restore with "could not find
 	// any WAL file", defeating the gate.
-	cmd := exec.CommandContext(ctx, path, "-n", target)
+	args := []string{"-n"}
+	for _, p := range ignore {
+		args = append(args, "-i", p)
+	}
+	cmd := exec.CommandContext(ctx, path, append(args, target)...)
 	stdout, stderr := &cappedBuffer{max: maxToolOutputBytes}, &cappedBuffer{max: maxToolOutputBytes}
 	cmd.Stdout = stdout
 	cmd.Stderr = stderr

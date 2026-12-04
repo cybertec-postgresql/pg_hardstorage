@@ -214,7 +214,7 @@ func TestRestore_ControlPlane_RefusesLocalOnlySafetyFlags(t *testing.T) {
 		{"--kms-config", "region=eu-central-1"},
 		{"--chain-staging-root", "/tmp/staging"},
 		{"--reset-chain-staging"},
-		{"--verify-restore", "required"},
+		{"--start-check", "required"},
 	}
 	for _, extra := range tests {
 		t.Run(strings.Join(extra, "_"), func(t *testing.T) {
@@ -243,7 +243,7 @@ func TestRestore_ControlPlane_RefusesLocalOnlySafetyFlags(t *testing.T) {
 func TestRestore_ControlPlane_RejectsBadVerificationModesBeforeDispatch(t *testing.T) {
 	for _, extra := range [][]string{
 		{"--verify", "typo"},
-		{"--verify-restore", "typo"},
+		{"--start-check", "typo"},
 	} {
 		t.Run(strings.Join(extra, "_"), func(t *testing.T) {
 			root := cli.NewRoot()

@@ -245,7 +245,8 @@ pg_hardstorage agent --otel-endpoint http://otel-collector:4318
 ```
 
 `--otel-stdout` additionally writes spans to stderr, which is handy while
-developing. For the agent under systemd, add the flag to `ExecStart` in a
+developing. It is not listed in `--help` (see
+[Profiling](#profiling)). For the agent under systemd, add the flag to `ExecStart` in a
 drop-in (`systemctl edit pg_hardstorage`).
 
 There is no `pg_hardstorage.yaml` section and no environment variable for
@@ -294,6 +295,19 @@ parent span ID into the agent's `pg_hardstorage.backup` span,
 so a single trace covers the full lifecycle.
 
 ---
+
+## Profiling
+
+Three global flags, accepted by every command but left out of `--help`,
+profile a slow or memory-hungry run without a special build:
+
+| Flag | Effect |
+|---|---|
+| `--cpu-profile <path>` | writes a pprof CPU profile for the whole command; analyse with `go tool pprof <path>` |
+| `--mem-profile <path>` | writes a pprof heap profile when the command exits |
+| `--profile-port <port>` | serves `net/http/pprof` on `127.0.0.1:<port>` for live profiling of long-running commands (`wal stream`, `agent`), e.g. `go tool pprof http://127.0.0.1:6060/debug/pprof/profile?seconds=30` |
+
+All are off by default and cost nothing when unset.
 
 ## Structured logs
 

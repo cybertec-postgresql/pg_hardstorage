@@ -80,12 +80,10 @@ Verify control:
                         the restore-only result.
 
 Output:
-  The global -o/--output picks the encoding, as on every command: text
-  on a terminal, JSON (the v1 contract) off one or with -o json.
-  --format only picks the layout of the text report:
-    --format json     (default) — compact summary.
-    --format markdown — forensics-grade GFM rendering; use it with
-                        -o text (e.g. --format markdown -o text > drill.md).
+  -o text      compact summary (the default on a terminal).
+  -o json      JSON body, the v1 contract (the default off a terminal).
+  -o markdown  forensics-grade GFM Markdown report
+               (e.g. -o markdown > report.md).
 
 The drill requires Docker on the operator host (for the sandbox).
 For Docker-free runs, pass --skip-verify; the report's RTO actual
@@ -136,11 +134,9 @@ For Docker-free runs, pass --skip-verify; the report's RTO actual
 		"accept a Partial verdict when pg_verifybackup skips")
 	c.Flags().BoolVar(&skipVerifyEntirely, "skip-verify", false,
 		"don't run the sandbox verify at all (Docker-free run)")
-	c.Flags().Int64Var(&rtoSeconds, "rto-seconds", 0,
-		"RTO target in seconds for actual-vs-target comparison")
-	c.Flags().StringVar(&format, "format", "json",
-		"layout of the report when the output is text: json (compact summary) | markdown (full GFM report). "+
-			"It does not select JSON: -o/--output does, and -o json always emits the v1 JSON body")
+	secondsTargetFlag(c.Flags(), &rtoSeconds, "rto",
+		"RTO target as a duration (e.g. 30m, 2h; 0 = none) to compare the drill's actual restore time against")
+	deprecatedReportFormatFlag(c.Flags(), &format)
 	c.Flags().BoolVar(&skipEncryption, "no-encryption", false,
 		"don't wire the local-keystore KEK resolver (drill an unencrypted backup or one whose KEK lives elsewhere)")
 	c.Flags().BoolVar(&skipHistory, "no-history", false,
@@ -184,7 +180,7 @@ func runRecoveryDrill(cmd *cobra.Command, deployment string, f recoveryDrillFlag
 	}
 	if f.rtoSeconds < 0 {
 		return output.NewError("usage.bad_flag",
-			"recovery drill: --rto-seconds must be >= 0").Wrap(output.ErrUsage)
+			"recovery drill: --rto must be >= 0").Wrap(output.ErrUsage)
 	}
 	if f.skipVerifyEntirely && f.allowSkipVerify {
 		return output.NewError("usage.bad_flag",
@@ -277,6 +273,12 @@ func (b drillReportBody) MarshalJSON() ([]byte, error) {
 	return stdjson.Marshal(b.DrillReport)
 }
 
+// WriteMarkdown renders the full Markdown report; the markdown renderer
+// uses it for `-o markdown`.
+func (b drillReportBody) WriteMarkdown(w io.Writer) error {
+	return recovery.RenderDrillMarkdown(w, b.DrillReport)
+}
+
 // WriteText renders the drill report to w, choosing the markdown variant when
 // format is "markdown" and the compact summary otherwise.
 func (b drillReportBody) WriteText(w io.Writer) error {
@@ -287,7 +289,7 @@ func (b drillReportBody) WriteText(w io.Writer) error {
 }
 
 // writeDrillSummary renders the compact human-readable view: what a
-// terminal gets by default (`-o text` with the default `--format json`).
+// terminal gets by default (`-o text`).
 func writeDrillSummary(w io.Writer, r *recovery.DrillReport) error {
 	bw := &strings.Builder{}
 	icon := "✓"
@@ -354,7 +356,7 @@ func writeDrillSummary(w io.Writer, r *recovery.DrillReport) error {
 		fmt.Fprintf(bw, "Target dir kept: %s\n", r.TargetDir)
 	}
 	fmt.Fprintln(bw)
-	fmt.Fprintln(bw, "Use --format markdown for the full report.")
+	fmt.Fprintln(bw, "Use -o markdown for the full report.")
 	_, err := io.WriteString(w, strings.TrimRight(bw.String(), "\n"))
 	return err
 }

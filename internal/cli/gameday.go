@@ -441,7 +441,7 @@ func (b gameDayRunBody) WriteText(w io.Writer) error {
 	if len(b.Evidence) > 0 {
 		fmt.Fprintln(bw, "  Evidence:")
 		for _, e := range b.Evidence {
-			fmt.Fprintf(bw, "    [%s] %s — %s\n", e.At.Format(time.RFC3339), e.Kind, e.Message)
+			fmt.Fprintf(bw, "    [%s] %s — %s\n", e.At.UTC().Format(time.RFC3339), e.Kind, e.Message)
 		}
 	}
 	_, err := io.WriteString(w, strings.TrimRight(bw.String(), "\n"))

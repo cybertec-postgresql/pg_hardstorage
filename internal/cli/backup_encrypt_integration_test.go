@@ -117,7 +117,7 @@ func TestIntegration_BackupEncrypted_CLIRoundTrip(t *testing.T) {
 
 	// Restore — keystore.KEKResolver gets wired in automatically.
 	// --verify=skip turns off the pg_verifybackup gate; the
-	// separate --verify-restore=off knob turns off the post-
+	// separate --start-check=off knob turns off the post-
 	// restore pg_ctl-start smoke test.  Both matter for this
 	// scenario: the runner produces a PG 17 PGDATA (the
 	// testcontainers postgres:17-alpine), and the CI host (or
@@ -133,7 +133,7 @@ func TestIntegration_BackupEncrypted_CLIRoundTrip(t *testing.T) {
 		"--repo", repoURL,
 		"--target", target,
 		"--verify", "skip",
-		"--verify-restore", "off",
+		"--start-check", "off",
 		"--output", "json",
 	)
 	if exit != 0 {

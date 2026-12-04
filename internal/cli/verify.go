@@ -115,8 +115,9 @@ Backup ID:
 	}
 	c.Flags().StringVar(&repoURL, "repo", "",
 		"repository URL (file://, s3://, ...) — must already exist (required)")
-	c.Flags().IntVar(&sample, "sample", 0,
+	c.Flags().IntVar(&sample, "sample-count", 0,
 		"verify only the first N chunks in hash-sorted order (0 = every referenced chunk)")
+	deprecatedFlagAlias(c.Flags(), "sample-count", "sample")
 	c.Flags().BoolVar(&existenceOnly, "existence-only", false,
 		"only check that each chunk EXISTS (Stat) — skip fetch+decrypt+SHA verification (much faster; useful pre-flight before `backup undelete`)")
 	registerFetchConcurrencyFlag(c)
@@ -143,7 +144,7 @@ func runVerify(cmd *cobra.Command, deployment, backupID, repoURL string, sample 
 	}
 	if sample < 0 {
 		return output.NewError("usage.bad_flag",
-			"verify: --sample must be ≥ 0").Wrap(output.ErrUsage)
+			"verify: --sample-count must be ≥ 0").Wrap(output.ErrUsage)
 	}
 
 	repoMeta, sp, err := openRepo(cmd.Context(), repoURL)

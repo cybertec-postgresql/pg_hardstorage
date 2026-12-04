@@ -186,7 +186,7 @@ func describeRunning(spec config.ScheduleSpec) string {
 func (a *scheduleAgentInfo) restartNote() string {
 	return fmt.Sprintf("the running agent (pid %d, started %s) loaded its schedules at start and applies "+
 		"changes only after a restart: restart it (e.g. systemctl restart pg_hardstorage-agent)",
-		a.PID, a.StartedAt.Local().Format("2006-01-02 15:04:05"))
+		a.PID, a.StartedAt.UTC().Format("2006-01-02 15:04:05 MST"))
 }
 
 // WriteText renders a tabular fleet view. Deployments without a

@@ -149,6 +149,8 @@ Per-session events include:
 - `llm.prompt` — redacted user turn
 - `llm.tool_call` — each tool invocation with arguments
 - `llm.tool_result` — summary of each tool's result
+- `llm.tool_budget_exhausted` — the model used every allowed tool
+  call; the answer comes from one more call with no tools offered
 - `llm.response` — final answer plus token usage
 - `llm.command_warnings` — validator hits, if any
 - `llm.execute_gate` — advise+execute only: every `execute_command`

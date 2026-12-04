@@ -193,7 +193,7 @@ func (b backupCPResultBody) WriteText(w io.Writer) error {
 // refuseUnsupportedControlPlaneFlags returns a usage.unsupported_flag
 // error for the first flag in unsupported the operator explicitly set
 // on cmd. Keyed on Changed (not the value) so a flag whose default is
-// non-empty -- --verify-restore=auto -- only trips when the operator
+// non-empty -- --start-check=auto -- only trips when the operator
 // actually typed it. The map value says why the agent cannot honour
 // the flag. Iterated in sorted order so the refusal is deterministic.
 func refuseUnsupportedControlPlaneFlags(cmd *cobra.Command, verb string, unsupported map[string]string) error {

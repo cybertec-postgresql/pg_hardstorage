@@ -190,7 +190,7 @@ func runWalGapPurge(cmd *cobra.Command, deployment, repoURL string, orphans, all
 					"gap_bytes":   r.GapBytes,
 					"gap_start":   r.GapStartLSN,
 					"gap_end":     r.GapEndLSN,
-					"detected_at": r.DetectedAt.Format(time.RFC3339),
+					"detected_at": r.DetectedAt.UTC().Format(time.RFC3339),
 				},
 			}
 			auditStore.AppendOrLog(cmd.Context(), ev)

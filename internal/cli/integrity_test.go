@@ -259,7 +259,7 @@ func TestIntegrityRun_ContentSampleDeterminism(t *testing.T) {
 	args := []string{"integrity", "run",
 		"--repo", w.repoURL,
 		"--strategy", "content-sample",
-		"--percent", "50",
+		"--sample-percent", "50",
 		"--seed", "42",
 		"-o", "json"}
 	stdout, _, exit := runCLI(t, args...)

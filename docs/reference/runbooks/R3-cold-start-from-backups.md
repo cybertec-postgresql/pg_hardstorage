@@ -60,7 +60,7 @@ Before touching anything, verify the inputs you have:
 
    The mandatory verify gate uses it. If it isn't there, install
    the matching `postgresql-client-<major>` package or pass
-   `--verify=skip` at restore-time (only after explicit
+   `--verify=off` at restore-time (only after explicit
    acknowledgement — exit 9 is the contract).
 
 ## Procedure

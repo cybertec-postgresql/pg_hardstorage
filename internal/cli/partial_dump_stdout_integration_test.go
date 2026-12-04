@@ -38,7 +38,7 @@ func TestIntegration_PartialDumpToStdoutIsSQLOnly(t *testing.T) {
 	for _, format := range []string{"text", "json"} {
 		t.Run(format, func(t *testing.T) {
 			stdout, stderr, exit := runCLI(t, "partial", "dump", "db1",
-				"--repo", w.repoURL, "--backup", b.BackupID, "--tables", "public.users", "-o", format)
+				"--repo", w.repoURL, "--backup-id", b.BackupID, "--tables", "public.users", "-o", format)
 			if exit != int(output.ExitOK) {
 				t.Fatalf("exit=%d\nstdout:\n%s\nstderr:\n%s", exit, stdout, stderr)
 			}

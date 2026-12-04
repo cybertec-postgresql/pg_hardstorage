@@ -240,32 +240,24 @@ func newTimeTravelCleanupCmd() *cobra.Command {
 			}))
 		},
 	}
-	c.Flags().BoolVar(&removeTargets, "remove-targets", false,
+	c.Flags().BoolVar(&removeTargets, "remove-target", false,
 		"also rm -rf each reaped session's data dir")
 	acceptRemoveTargetSpellings(c)
 	return c
 }
 
-// acceptRemoveTargetSpellings makes --remove-target and
-// --remove-targets interchangeable on c.
+// acceptRemoveTargetSpellings makes --remove-targets an alias of
+// --remove-target on c.
 //
-// `standby destroy` and `timetravel destroy` named the flag in the
-// singular (one session, one data dir); `timetravel cleanup` in the
-// plural (it reaps every expired session). Both names are honest for
-// their own command — but an operator scripting the destroy alongside
-// the cleanup has no reason to remember which is which, and the
-// failure is a usage error at 3am. Cobra's flag normalization maps
-// whichever spelling the user typed onto the one the command
-// declares, so both work everywhere and --help still shows each
-// command's semantically-honest name.
+// `timetravel cleanup` used to name the flag in the plural, while
+// `standby destroy` and `timetravel destroy` used the singular; every
+// command now declares --remove-target. The plural keeps working
+// through flag normalization, so scripts written against the old
+// cleanup spelling, or mixing the two, still parse.
 func acceptRemoveTargetSpellings(c *cobra.Command) {
-	declared := "remove-target"
-	if c.Flags().Lookup("remove-targets") != nil {
-		declared = "remove-targets"
-	}
 	c.Flags().SetNormalizeFunc(func(f *pflag.FlagSet, name string) pflag.NormalizedName {
-		if name == "remove-target" || name == "remove-targets" {
-			return pflag.NormalizedName(declared)
+		if name == "remove-targets" {
+			return "remove-target"
 		}
 		return pflag.NormalizedName(name)
 	})
@@ -322,12 +314,12 @@ func (b timeTravelCreateBody) WriteText(w io.Writer) error {
 	}
 	fmt.Fprintf(bw, "  Target:       %s\n", b.Session.TargetDir)
 	if !b.Session.TargetTime.IsZero() {
-		fmt.Fprintf(bw, "  Recovery to:  %s\n", b.Session.TargetTime.Format(time.RFC3339))
+		fmt.Fprintf(bw, "  Recovery to:  %s\n", b.Session.TargetTime.UTC().Format(time.RFC3339))
 	}
 	if b.Session.TargetLSN != "" {
 		fmt.Fprintf(bw, "  Recovery to:  LSN %s\n", b.Session.TargetLSN)
 	}
-	fmt.Fprintf(bw, "  Expires at:   %s\n", b.Session.ExpiresAt.Format(time.RFC3339))
+	fmt.Fprintf(bw, "  Expires at:   %s\n", b.Session.ExpiresAt.UTC().Format(time.RFC3339))
 	fmt.Fprintf(bw, "\nNext step — start PG:\n  %s", b.StartCmd)
 	_, err := io.WriteString(w, strings.TrimRight(bw.String(), "\n"))
 	return err
@@ -350,7 +342,7 @@ func (b timeTravelListBody) WriteText(w io.Writer) error {
 	for _, s := range b.Sessions {
 		at := s.TargetSpec
 		if at == "" && !s.TargetTime.IsZero() {
-			at = s.TargetTime.Format(time.RFC3339)
+			at = s.TargetTime.UTC().Format(time.RFC3339)
 		}
 		state := "active"
 		if s.IsExpired() {
@@ -358,7 +350,7 @@ func (b timeTravelListBody) WriteText(w io.Writer) error {
 		}
 		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s (%s)\n",
 			s.Name, s.Deployment, s.BackupID, at,
-			s.ExpiresAt.Format(time.RFC3339), state)
+			s.ExpiresAt.UTC().Format(time.RFC3339), state)
 	}
 	if err := tw.Flush(); err != nil {
 		return err

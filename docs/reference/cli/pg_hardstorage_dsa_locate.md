@@ -27,28 +27,24 @@ pg_hardstorage dsa locate [flags]
   -h, --help                   help for locate
       --note string            operator note recorded in the report (e.g. ticket ref)
       --repo string            repository URL (required)
+      --since string           only backups stopped at/after this time (RFC3339 absolute or duration like 24h, 7d)
       --skip-sign              compute the report but do not sign / persist it (testing)
       --subject-id string      opaque subject identifier (hashed before recording; required)
       --tenant string          tenant containing the subject's data (required)
-      --window-from string     only backups stopped at/after this RFC3339 timestamp
-      --window-to string       only backups stopped at/before this RFC3339 timestamp
+      --until string           only backups stopped at/before this time (same format as --since)
 ```
 
 ### Options inherited from parent commands
 
 ```
-      --airgapped airgapped: strict                                                       refuse outbound endpoints (LLM providers, sinks, OTLP collectors) outside loopback / RFC1918 / explicit airgap.allowlist. Also enabled by PG_HARDSTORAGE_AIRGAPPED=1 or airgapped: strict in the config file.
-  -c, --config string                                                                     path to config file (default: XDG/FHS lookup)
-      --cpu-profile go tool pprof <path>                                                  write a pprof CPU profile to this path for the duration of the command (go tool pprof <path> to analyse). Off when empty.
-      --mem-profile string                                                                write a pprof heap profile to this path at command exit. Off when empty.
-      --no-color                                                                          disable ANSI color in text output
-      --on-error-llm                                                                      on a structured-error failure, drop into the matching LLM helper skill (auto_on_error trigger). Also enabled by PG_HARDSTORAGE_ON_ERROR_LLM=1.
-      --otel-endpoint string                                                              OpenTelemetry OTLP/HTTP endpoint (e.g. http://otel-collector:4318); empty disables tracing
-      --otel-stdout                                                                       also export OpenTelemetry traces to stderr (useful for dev)
-  -o, --output string                                                                     output format: text|json|ndjson|yaml|template|csv|markdown|html|tap|junit|pdf (default: text on TTY, json off-TTY)
-      --profile-port go tool pprof http://127.0.0.1:6060/debug/pprof/profile?seconds=30   if non-zero, expose net/http/pprof on 127.0.0.1:<port> for live profiling of long-running commands (e.g. go tool pprof http://127.0.0.1:6060/debug/pprof/profile?seconds=30). Off when zero.
-  -q, --quiet                                                                             suppress non-essential output
-      --template string                                                                   Go text/template applied when --output template (or implied if --template is set without --output)
+      --airgapped airgapped: strict   refuse outbound endpoints (LLM providers, sinks, OTLP collectors) outside loopback / RFC1918 / explicit airgap.allowlist. Also enabled by PG_HARDSTORAGE_AIRGAPPED=1 or airgapped: strict in the config file.
+  -c, --config string                 path to config file (default: XDG/FHS lookup)
+      --no-color                      disable ANSI color in text output
+      --on-error-llm                  on a structured-error failure, drop into the matching LLM helper skill (auto_on_error trigger). Also enabled by PG_HARDSTORAGE_ON_ERROR_LLM=1.
+      --otel-endpoint string          OpenTelemetry OTLP/HTTP endpoint (e.g. http://otel-collector:4318); empty disables tracing
+  -o, --output string                 output format: text|json|ndjson|yaml|template|csv|markdown|html|tap|junit|pdf (default: text on TTY, json off-TTY)
+  -q, --quiet                         print only warnings, errors and the result: progress and informational events are not shown (sinks and the audit log still get them)
+      --template string               Go text/template applied when --output template (or implied if --template is set without --output)
 ```
 
 ### SEE ALSO

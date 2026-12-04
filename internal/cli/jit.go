@@ -246,8 +246,8 @@ func (b jitIssueBody) WriteText(w io.Writer) error {
 	if b.Tenant != "" {
 		fmt.Fprintf(bw, "  Tenant:    %s\n", b.Tenant)
 	}
-	fmt.Fprintf(bw, "  Issued at: %s\n", b.IssuedAt.Format(time.RFC3339))
-	fmt.Fprintf(bw, "  Expires at:%s\n", b.ExpiresAt.Format(time.RFC3339))
+	fmt.Fprintf(bw, "  Issued at: %s\n", b.IssuedAt.UTC().Format(time.RFC3339))
+	fmt.Fprintf(bw, "  Expires at:%s\n", b.ExpiresAt.UTC().Format(time.RFC3339))
 	fmt.Fprintf(bw, "  Reason:    %s\n", b.Reason)
 	fmt.Fprintln(bw)
 	fmt.Fprintln(bw, "Token (forward to the principal):")
@@ -273,10 +273,10 @@ func newJitListCmd() *cobra.Command {
 	}
 	c.Flags().StringVar(&repoURL, "repo", "", "repository URL (required)")
 	_ = c.MarkFlagRequired("repo")
-	c.Flags().StringVar(&principal, "principal", "", "filter by principal")
+	c.Flags().StringVar(&principal, "principal", "", "only tokens issued to this principal (exact match)")
 	c.Flags().StringVar(&statusF, "status", "",
 		"filter by status: active | not_yet_active | expired | revoked")
-	c.Flags().StringVar(&tenant, "tenant", "", "filter by tenant")
+	c.Flags().StringVar(&tenant, "tenant", "", "only tokens scoped to this tenant (exact match)")
 	return c
 }
 
@@ -336,7 +336,7 @@ func (b jitListBody) WriteText(w io.Writer) error {
 			e.Token.ID, e.Token.Principal,
 			strings.Join(e.Token.Scope, ","),
 			e.EffectiveStatus,
-			e.Token.ExpiresAt.Format(time.RFC3339))
+			e.Token.ExpiresAt.UTC().Format(time.RFC3339))
 	}
 	_ = tw.Flush()
 	_, err := io.WriteString(w, strings.TrimRight(bw.String(), "\n"))
@@ -424,8 +424,8 @@ func (b jitShowBody) WriteText(w io.Writer) error {
 	if t.Tenant != "" {
 		fmt.Fprintf(bw, "  Tenant:              %s\n", t.Tenant)
 	}
-	fmt.Fprintf(bw, "  Issued at:           %s\n", t.IssuedAt.Format(time.RFC3339))
-	fmt.Fprintf(bw, "  Expires at:          %s\n", t.ExpiresAt.Format(time.RFC3339))
+	fmt.Fprintf(bw, "  Issued at:           %s\n", t.IssuedAt.UTC().Format(time.RFC3339))
+	fmt.Fprintf(bw, "  Expires at:          %s\n", t.ExpiresAt.UTC().Format(time.RFC3339))
 	if t.IssuedBy != "" {
 		fmt.Fprintf(bw, "  Issued by:           %s\n", t.IssuedBy)
 	}
@@ -438,7 +438,7 @@ func (b jitShowBody) WriteText(w io.Writer) error {
 	if b.Revocation != nil {
 		fmt.Fprintln(bw)
 		fmt.Fprintln(bw, "Revocation:")
-		fmt.Fprintf(bw, "  Revoked at: %s\n", b.Revocation.RevokedAt.Format(time.RFC3339))
+		fmt.Fprintf(bw, "  Revoked at: %s\n", b.Revocation.RevokedAt.UTC().Format(time.RFC3339))
 		if b.Revocation.RevokedBy != "" {
 			fmt.Fprintf(bw, "  Revoked by: %s\n", b.Revocation.RevokedBy)
 		}
@@ -525,7 +525,7 @@ type jitRevokeBody struct {
 // WriteText renders the revoke confirmation as human-readable text to w.
 func (b jitRevokeBody) WriteText(w io.Writer) error {
 	bw := &strings.Builder{}
-	fmt.Fprintf(bw, "✓ Token %s revoked at %s\n", b.ID, b.RevokedAt.Format(time.RFC3339))
+	fmt.Fprintf(bw, "✓ Token %s revoked at %s\n", b.ID, b.RevokedAt.UTC().Format(time.RFC3339))
 	if b.RevokedBy != "" {
 		fmt.Fprintf(bw, "  Revoked by: %s\n", b.RevokedBy)
 	}
@@ -622,7 +622,7 @@ func (b jitVerifyBody) WriteText(w io.Writer) error {
 	bw := &strings.Builder{}
 	fmt.Fprintf(bw, "✓ Token %s is valid for operation %q\n", b.ID, b.Operation)
 	fmt.Fprintf(bw, "  Principal:  %s\n", b.Principal)
-	fmt.Fprintf(bw, "  Expires at: %s\n", b.ExpiresAt.Format(time.RFC3339))
+	fmt.Fprintf(bw, "  Expires at: %s\n", b.ExpiresAt.UTC().Format(time.RFC3339))
 	_, err := io.WriteString(w, strings.TrimRight(bw.String(), "\n"))
 	return err
 }

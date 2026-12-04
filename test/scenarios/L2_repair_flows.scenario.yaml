@@ -45,14 +45,14 @@ steps:
       expect_exit: 0
       timeout: 120s
 
-  # 2. scrub with --limit=0 (full scrub).
+  # 2. scrub with --sample-count=0 (full scrub).
   - cli_run:
       args:
         - "repair"
         - "scrub"
         - "--repo"
         - "$REPO"
-        - "--limit"
+        - "--sample-count"
         - "0"
       expect_exit: 0
       timeout: 120s

@@ -292,7 +292,7 @@ func appendWALGapChecks(ctx context.Context, cfg *config.LoadResult, issues []do
 				Code:     "wal.gap_persistent",
 				Message: fmt.Sprintf("doctor: deployment %q has a persistent WAL gap of %d bytes on TLI %d (slot %q, detected %s); PITR within %s..%s is impossible from this repo",
 					p.name, rec.GapBytes, rec.Timeline, rec.SlotName,
-					rec.DetectedAt.Format("2006-01-02T15:04:05Z"),
+					rec.DetectedAt.UTC().Format("2006-01-02T15:04:05Z"),
 					rec.GapStartLSN, rec.GapEndLSN),
 				Suggestion: &output.Suggestion{
 					Human:   "investigate via `pg_hardstorage repair slot <deployment>`; if the gap is small enough that re-bootstrapping from a fresh full backup is acceptable, take one to anchor a clean PITR window going forward. Once you've re-bootstrapped onto a new timeline the old gap's timeline is no longer live — `pg_hardstorage wal gap-purge <deployment> --orphans` then clears the superseded marker so this check stops re-alerting (a fresh backup alone does NOT clear it).",
@@ -1520,7 +1520,7 @@ func appendLeaseWedgeChecks(ctx context.Context, cfg *config.LoadResult, issues 
 				"the takeover; every backup of this deployment has been failing with "+
 				"\"backup in progress\" since",
 				name, w.Breaker, w.LeaseOwner,
-				w.LeaseAcquiredAt.Format(time.RFC3339), w.ClaimedAt.Format(time.RFC3339)),
+				w.LeaseAcquiredAt.UTC().Format(time.RFC3339), w.ClaimedAt.UTC().Format(time.RFC3339)),
 			Suggestion: &output.Suggestion{
 				Human: fmt.Sprintf("confirm no backup of %q is actually running, then delete the "+
 					"consumed break claim %q from the repository — the next acquire re-claims and "+

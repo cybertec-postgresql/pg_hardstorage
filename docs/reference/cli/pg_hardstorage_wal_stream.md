@@ -46,43 +46,38 @@ pg_hardstorage wal stream <deployment> [flags]
 ### Options
 
 ```
-      --allow-standby-source             stream from a server that is in recovery (a standby) instead of refusing. Off by default: after a failover a single-host --pg-connection reconnects to the DEMOTED node, and PostgreSQL allows replication from a standby — so the archive silently trails the real primary. Use this only when archiving from a replica is deliberate.
-      --allow-system-identifier-change   proceed even when the cluster's pg_control system identifier differs from the deployment's already-archived WAL (the pg_upgrade / clone / restore signature). By default this is refused to stop two clusters' WAL being interleaved under one lineage; set it only when deliberately continuing the deployment onto a new cluster
-      --durability string                WAL durability: per-segment (one syncfs per 16 MiB segment, the fast default) | per-chunk (fsync every chunk — slower, the 'fsync every object' opt-in) (default "per-segment")
-  -h, --help                             help for stream
-      --inactivity-timeout duration      abort the stream if no message arrives in this duration (0 = streaming default of 5 minutes; default tolerates the default PG wal_sender_timeout=60s with a 10× margin) (default 0s)
-      --kek string                       KEK reference for WAL encryption under a cloud KMS (e.g. aws-kms://...); MUST match the deployment's base-backup KEKRef. Local-KEK encryption is automatic when a keyring kek.bin is present.
-      --kms-config stringToString        cloud KMS provider config (region/endpoint/credentials); only consulted when --kek is a cloud scheme — the same values base backups use. (default [])
-      --max-reconnect-backoff duration   upper bound on the auto-reconnect backoff (initial 1s, doubles on each failure) (default 30s)
-      --no-inactivity-timeout            disable the client-side inactivity watchdog entirely; required when the source PG has wal_sender_timeout=0 (PG never sends keepalives, so the client's read deadline is the wrong place to detect hangs — issue #12)
-      --no-reconnect                     exit on stream connection break instead of reconnecting; default behaviour reconnects with exponential backoff (1s → 30s) using EnsureSlot resume — survives Patroni failovers and PG bounces transparently
-      --no-slot                          stream without a replication slot (UNSAFE — PG can recycle WAL out from under the streamer; use only for archive-only setups that retain WAL another way)
-      --once                             exit after the first segment commits (useful for testing)
-      --pg-connection string             libpq connection string for the source PostgreSQL (required)
-      --repo string                      repository URL (file://, s3://, ...) — must already exist (required)
-      --skip-preflight                   skip the PG-configuration preflight (catches wal_level / max_wal_senders / role.replication issues before opening the stream)
-      --slot string                      replication slot name (default: pg_hardstorage_<deployment>)
-      --start-lsn string                 explicit start LSN (e.g. 0/3000000); overrides resume-from-repo logic
-      --status-interval duration         how often to send Standby Status Updates to PostgreSQL (default 10s)
-      --upload-concurrency int           chunk uploads kept in flight (1..64; default 16). Uploads wait on storage round trips, not CPU, so a high-latency object store benefits from more; 1 is serial
-  -v, --verbose                          emit one wal.stream.progress event per --status-interval covering the segment just committed, the partial PG is currently writing, and the interval throughput.  Off by default (the streamer's existing output is a single starting event + the eventual stopped event); set this for an interactive view of a long-running stream.  Suppressed under --output json — JSON consumers should read the structured stream's other events instead.
+      --allow-standby-source              stream from a server that is in recovery (a standby) instead of refusing. Off by default: after a failover a single-host --pg-connection reconnects to the DEMOTED node, and PostgreSQL allows replication from a standby — so the archive silently trails the real primary. Use this only when archiving from a replica is deliberate.
+      --allow-system-identifier-change    proceed even when the cluster's pg_control system identifier differs from the deployment's already-archived WAL (the pg_upgrade / clone / restore signature). By default this is refused to stop two clusters' WAL being interleaved under one lineage; set it only when deliberately continuing the deployment onto a new cluster
+      --durability string                 WAL durability: per-segment (one syncfs per 16 MiB segment, the fast default) | per-chunk (fsync every chunk — slower, the 'fsync every object' opt-in) (default "per-segment")
+  -h, --help                              help for stream
+      --inactivity-timeout duration|off   abort the stream if no message arrives in this duration (0 = streaming default of 5 minutes, which tolerates PG's default wal_sender_timeout=60s with a 10× margin). "off" disables the client-side watchdog; required when the source PG has wal_sender_timeout=0 (issue #12) (default 0s)
+      --kek string                        KEK reference for WAL encryption under a cloud KMS (e.g. aws-kms://...); MUST match the deployment's base-backup KEKRef. Local-KEK encryption is automatic when a keyring kek.bin is present.
+      --kms-config stringToString         cloud KMS provider config (region/endpoint/credentials); only consulted when --kek is a cloud scheme — the same values base backups use. (default [])
+      --max-reconnect-backoff duration    upper bound on the auto-reconnect backoff (initial 1s, doubles on each failure) (default 30s)
+      --no-reconnect                      exit on stream connection break instead of reconnecting; default behaviour reconnects with exponential backoff (1s → 30s) using EnsureSlot resume — survives Patroni failovers and PG bounces transparently
+      --no-slot                           stream without a replication slot (UNSAFE — PG can recycle WAL out from under the streamer; use only for archive-only setups that retain WAL another way)
+      --once                              exit after the first segment commits (useful for testing)
+      --pg-connection string              libpq connection string for the source PostgreSQL (required)
+      --repo string                       repository URL (file://, s3://, ...) — must already exist (required)
+      --skip-preflight                    skip the PG-configuration preflight (catches wal_level / max_wal_senders / role.replication issues before opening the stream)
+      --slot string                       replication slot name (default: pg_hardstorage_<deployment>)
+      --start-lsn string                  explicit start LSN (e.g. 0/3000000); overrides resume-from-repo logic
+      --status-interval duration          how often to send Standby Status Updates to PostgreSQL (default 10s)
+      --upload-concurrency int            chunk uploads kept in flight (1..64; default 16). Uploads wait on storage round trips, not CPU, so a high-latency object store benefits from more; 1 is serial
+  -v, --verbose                           emit one wal.stream.progress event per --status-interval covering the segment just committed, the partial PG is currently writing, and the interval throughput.  Off by default (the streamer's existing output is a single starting event + the eventual stopped event); set this for an interactive view of a long-running stream.  Suppressed under --output json — JSON consumers should read the structured stream's other events instead.
 ```
 
 ### Options inherited from parent commands
 
 ```
-      --airgapped airgapped: strict                                                       refuse outbound endpoints (LLM providers, sinks, OTLP collectors) outside loopback / RFC1918 / explicit airgap.allowlist. Also enabled by PG_HARDSTORAGE_AIRGAPPED=1 or airgapped: strict in the config file.
-  -c, --config string                                                                     path to config file (default: XDG/FHS lookup)
-      --cpu-profile go tool pprof <path>                                                  write a pprof CPU profile to this path for the duration of the command (go tool pprof <path> to analyse). Off when empty.
-      --mem-profile string                                                                write a pprof heap profile to this path at command exit. Off when empty.
-      --no-color                                                                          disable ANSI color in text output
-      --on-error-llm                                                                      on a structured-error failure, drop into the matching LLM helper skill (auto_on_error trigger). Also enabled by PG_HARDSTORAGE_ON_ERROR_LLM=1.
-      --otel-endpoint string                                                              OpenTelemetry OTLP/HTTP endpoint (e.g. http://otel-collector:4318); empty disables tracing
-      --otel-stdout                                                                       also export OpenTelemetry traces to stderr (useful for dev)
-  -o, --output string                                                                     output format: text|json|ndjson|yaml|template|csv|markdown|html|tap|junit|pdf (default: text on TTY, json off-TTY)
-      --profile-port go tool pprof http://127.0.0.1:6060/debug/pprof/profile?seconds=30   if non-zero, expose net/http/pprof on 127.0.0.1:<port> for live profiling of long-running commands (e.g. go tool pprof http://127.0.0.1:6060/debug/pprof/profile?seconds=30). Off when zero.
-  -q, --quiet                                                                             suppress non-essential output
-      --template string                                                                   Go text/template applied when --output template (or implied if --template is set without --output)
+      --airgapped airgapped: strict   refuse outbound endpoints (LLM providers, sinks, OTLP collectors) outside loopback / RFC1918 / explicit airgap.allowlist. Also enabled by PG_HARDSTORAGE_AIRGAPPED=1 or airgapped: strict in the config file.
+  -c, --config string                 path to config file (default: XDG/FHS lookup)
+      --no-color                      disable ANSI color in text output
+      --on-error-llm                  on a structured-error failure, drop into the matching LLM helper skill (auto_on_error trigger). Also enabled by PG_HARDSTORAGE_ON_ERROR_LLM=1.
+      --otel-endpoint string          OpenTelemetry OTLP/HTTP endpoint (e.g. http://otel-collector:4318); empty disables tracing
+  -o, --output string                 output format: text|json|ndjson|yaml|template|csv|markdown|html|tap|junit|pdf (default: text on TTY, json off-TTY)
+  -q, --quiet                         print only warnings, errors and the result: progress and informational events are not shown (sinks and the audit log still get them)
+      --template string               Go text/template applied when --output template (or implied if --template is set without --output)
 ```
 
 ### SEE ALSO

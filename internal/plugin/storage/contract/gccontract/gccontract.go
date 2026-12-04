@@ -37,6 +37,28 @@ func isNotFound(err error) bool {
 	return err != nil && (err == storage.ErrNotFound || errors.Is(err, storage.ErrNotFound))
 }
 
+// waitPastNewest sleeps until the local clock is past the newest chunk's
+// mtime by more than a second. The mtimes are the store's: they may be
+// second-granular and its clock may run ahead of ours, and gc never takes
+// a chunk younger than its own start.
+func waitPastNewest(t *testing.T, sp storage.StoragePlugin) {
+	t.Helper()
+	var newest time.Time
+	for info, err := range sp.List(context.Background(), "chunks/") {
+		if err != nil {
+			t.Fatal(err)
+		}
+		if info.ModTime.After(newest) {
+			newest = info.ModTime
+		}
+	}
+	wait := max(time.Until(newest), 0) + 1100*time.Millisecond
+	if wait > time.Minute {
+		t.Fatalf("store clock is %s ahead of ours", time.Until(newest))
+	}
+	time.Sleep(wait)
+}
+
 // Run seeds a repository on sp and sweeps it. The backend's mtimes are
 // real, so the age floors are disabled and the settle shortened; the age
 // logic has its own tests on fs.
@@ -69,7 +91,7 @@ func Run(t *testing.T, sp storage.StoragePlugin) {
 	put(t, sp, "manifests/db1/backups/b1/manifest.json", `{"files":[{"chunks":[`+chunks+`]}]}`)
 	put(t, sp, "manifests/db1/backups/b2/manifest.json.tmp.zzz", "partial")
 	put(t, sp, "chunks/sha256/zz/notachunk", "x")
-	time.Sleep(1100 * time.Millisecond) // second-granular backends: everything older than the run start
+	waitPastNewest(t, sp) // everything must be older than the run start
 
 	opts := repo.SweepOptions{TombstoneGrace: -1, MinChunkAge: -1}
 	dry, err := repo.Sweep(ctx, sp, opts)

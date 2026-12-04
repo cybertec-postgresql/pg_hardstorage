@@ -25,7 +25,7 @@ permissions:
   contents: read
 
 env:
-  GO_VERSION: "1.26.10"
+  GO_VERSION: "1.26.11"
 
 jobs:
   vet:
@@ -303,7 +303,7 @@ jobs:
     name: test (windows unit subset)
     runs-on: windows-2022
     needs: [vet]
-    timeout-minutes: 15
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -312,7 +312,9 @@ jobs:
           cache: true
       - name: unit tests (path / fs / codec packages)
         run: |
-          go test -count=1 `
+          # internal/repo needs more than go test's default 10 minutes
+          # on the Windows runners.
+          go test -count=1 -timeout 30m `
             ./internal/paths/... `
             ./internal/fsutil/... `
             ./internal/config/... `

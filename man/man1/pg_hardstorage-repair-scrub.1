@@ -13,7 +13,7 @@ pg_hardstorage-repair-scrub - Verify chunk integrity (SHA-256 round-trip) across
 
 .SH DESCRIPTION
 .PP
-repair scrub samples N chunks (default 1000; 0 means every
+repair scrub samples --sample-count chunks (default 1000; 0 means every
 referenced chunk), re-hashes each one, and reports mismatches.
 Mismatches are the "your storage backend has corrupted bytes"
 signal — exit code flips to ExitVerifyFailed so monitoring routes
@@ -44,16 +44,16 @@ NotAtReplica and the run continues with the next mismatch. Omit
 	help for scrub
 
 .PP
-\fB--limit\fP=1000
-	sample size; 0 = full scrub (every chunk)
-
-.PP
 \fB--replica\fP=""
 	replica repository URL to heal from (required when --heal is set)
 
 .PP
 \fB--repo\fP=""
 	repository URL — must already exist (required)
+
+.PP
+\fB--sample-count\fP=1000
+	number of chunks to sample; 0 = full scrub (every chunk)
 
 
 .SH OPTIONS INHERITED FROM PARENT COMMANDS
@@ -64,14 +64,6 @@ NotAtReplica and the run continues with the next mismatch. Omit
 .PP
 \fB-c\fP, \fB--config\fP=""
 	path to config file (default: XDG/FHS lookup)
-
-.PP
-\fB--cpu-profile\fP=""
-	write a pprof CPU profile to this path for the duration of the command (\fBgo tool pprof <path>\fR to analyse). Off when empty.
-
-.PP
-\fB--mem-profile\fP=""
-	write a pprof heap profile to this path at command exit. Off when empty.
 
 .PP
 \fB--no-color\fP[=false]
@@ -86,20 +78,12 @@ NotAtReplica and the run continues with the next mismatch. Omit
 	OpenTelemetry OTLP/HTTP endpoint (e.g. http://otel-collector:4318); empty disables tracing
 
 .PP
-\fB--otel-stdout\fP[=false]
-	also export OpenTelemetry traces to stderr (useful for dev)
-
-.PP
 \fB-o\fP, \fB--output\fP=""
 	output format: text|json|ndjson|yaml|template|csv|markdown|html|tap|junit|pdf (default: text on TTY, json off-TTY)
 
 .PP
-\fB--profile-port\fP=0
-	if non-zero, expose net/http/pprof on 127.0.0.1: for live profiling of long-running commands (e.g. \fBgo tool pprof http://127.0.0.1:6060/debug/pprof/profile?seconds=30\fR). Off when zero.
-
-.PP
 \fB-q\fP, \fB--quiet\fP[=false]
-	suppress non-essential output
+	print only warnings, errors and the result: progress and informational events are not shown (sinks and the audit log still get them)
 
 .PP
 \fB--template\fP=""

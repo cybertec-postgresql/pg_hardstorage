@@ -1322,10 +1322,11 @@ Resume LSN is determined automatically:
 		"explicit start LSN (e.g. 0/3000000); overrides resume-from-repo logic")
 	DurationDaysVar(c.Flags(), &opts.statusInterval, "status-interval", 10*time.Second,
 		"how often to send Standby Status Updates to PostgreSQL")
-	DurationDaysVar(c.Flags(), &opts.inactivityTimeout, "inactivity-timeout", 0,
-		"abort the stream if no message arrives in this duration (0 = streaming default of 5 minutes; default tolerates the default PG wal_sender_timeout=60s with a 10× margin)")
+	OffDurationVar(c.Flags(), &opts.inactivityTimeout, "inactivity-timeout", 0,
+		"abort the stream if no message arrives in this duration (0 = streaming default of 5 minutes, which tolerates PG's default wal_sender_timeout=60s with a 10× margin). \"off\" disables the client-side watchdog; required when the source PG has wal_sender_timeout=0 (issue #12)")
 	c.Flags().BoolVar(&opts.noInactivityTimeout, "no-inactivity-timeout", false,
-		"disable the client-side inactivity watchdog entirely; required when the source PG has wal_sender_timeout=0 (PG never sends keepalives, so the client's read deadline is the wrong place to detect hangs — issue #12)")
+		"same as --inactivity-timeout off")
+	markFlagDeprecated(c.Flags(), "no-inactivity-timeout", "use --inactivity-timeout off instead")
 	c.Flags().BoolVar(&opts.once, "once", false,
 		"exit after the first segment commits (useful for testing)")
 	c.Flags().BoolVar(&opts.skipPreflight, "skip-preflight", false,
@@ -2418,12 +2419,12 @@ func streamAttempt(
 //
 //	> 0  — exact value (operator-supplied --inactivity-timeout)
 //	= 0  — use streaming.DefaultInactivityTimeout
-//	< 0  — disable the watchdog entirely (--no-inactivity-timeout)
+//	< 0  — disable the watchdog entirely (--inactivity-timeout off)
 //
-// An explicit --inactivity-timeout duration wins over the
-// --no-inactivity-timeout bool: operators who pass both presumably
-// want the duration.  Issue #12 documents the failure mode the
-// bool flag is here to fix.
+// The deprecated --no-inactivity-timeout bool still disables it; an
+// explicit --inactivity-timeout wins over it, since an operator who
+// passes both presumably wants the duration. Issue #12 documents the
+// failure mode "off" is here to fix.
 func resolveInactivityTimeout(opts walStreamOptions) time.Duration {
 	if opts.inactivityTimeout != 0 {
 		return opts.inactivityTimeout

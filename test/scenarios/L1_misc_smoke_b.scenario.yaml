@@ -121,6 +121,10 @@ steps:
         - "--lines"
         - "5"
       expect_exit: 6
+      # `logs` tells an unknown unit from an empty journal by asking
+      # systemd; without a systemd bus (a container) it cannot, and
+      # exits 0 by design.
+      skip_unless: systemd
       timeout: 30s
 
   - cli_run:

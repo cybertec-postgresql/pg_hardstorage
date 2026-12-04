@@ -109,6 +109,11 @@ func Run(root *cobra.Command) int {
 	if strings.HasPrefix(err.Error(), "unknown command ") {
 		err = output.NewError("usage.unknown_command", err.Error()).Wrap(output.ErrUsage)
 	}
+	// Cobra's flag-group checks (MarkFlagsMutuallyExclusive, e.g.
+	// --apply with --dry-run) are usage errors too, not "internal".
+	if _, structured := output.AsOutputError(err); !structured && strings.HasPrefix(err.Error(), "if any flags in the group ") {
+		err = output.NewError("usage.flag", err.Error()).Wrap(output.ErrUsage)
+	}
 	// Rewrite cobra's bare "accepts N arg(s), received M"
 	// into a message that names the expected positionals
 	// and shows a working example.  The original error's
@@ -204,7 +209,7 @@ sandbox-PG runtime — extend per docs/SPEC.md.`,
 		// Order matters — running the dispatcher as root would
 		// open the keyring + state dirs with root-owned files that
 		// a later legitimate run as `pgbackup` couldn't read.
-		PersistentPreRunE: chainPreRunE(refuseRoot, captureConfigFlag, installDispatcher, resolveDeploymentDefaultsPreRun),
+		PersistentPreRunE: chainPreRunE(refuseRoot, captureConfigFlag, warnDeprecatedFlags, installDispatcher, resolveDeploymentDefaultsPreRun),
 	}
 
 	// Flag-parse failures (unknown flag, bad flag value) are usage
@@ -222,7 +227,7 @@ sandbox-PG runtime — extend per docs/SPEC.md.`,
 	root.PersistentFlags().StringP("config", "c", "", "path to config file (default: XDG/FHS lookup)")
 	root.PersistentFlags().StringP("output", "o", "", "output format: text|json|ndjson|yaml|template|csv|markdown|html|tap|junit|pdf (default: text on TTY, json off-TTY)")
 	root.PersistentFlags().String("template", "", "Go text/template applied when --output template (or implied if --template is set without --output)")
-	root.PersistentFlags().BoolP("quiet", "q", false, "suppress non-essential output")
+	root.PersistentFlags().BoolP("quiet", "q", false, "print only warnings, errors and the result: progress and informational events are not shown (sinks and the audit log still get them)")
 	root.PersistentFlags().Bool("no-color", false, "disable ANSI color in text output")
 	root.PersistentFlags().String("otel-endpoint", "",
 		"OpenTelemetry OTLP/HTTP endpoint (e.g. http://otel-collector:4318); empty disables tracing")
@@ -244,6 +249,13 @@ sandbox-PG runtime — extend per docs/SPEC.md.`,
 		"write a pprof heap profile to this path at command exit. Off when empty.")
 	root.PersistentFlags().Int("profile-port", 0,
 		"if non-zero, expose net/http/pprof on 127.0.0.1:<port> for live profiling of long-running commands (e.g. `go tool pprof http://127.0.0.1:6060/debug/pprof/profile?seconds=30`). Off when zero.")
+
+	// Developer and support tools: they work on every command but are
+	// left out of --help, where they would add four lines of noise to
+	// each of 200+ commands. Documented in docs/operations/monitoring.md.
+	for _, name := range []string{"cpu-profile", "mem-profile", "profile-port", "otel-stdout"} {
+		_ = root.PersistentFlags().MarkHidden(name)
+	}
 
 	// Match the `version` subcommand's text one-liner exactly.
 	root.SetVersionTemplate("pg_hardstorage {{.Version}}\n")

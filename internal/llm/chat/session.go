@@ -328,6 +328,12 @@ type Reply struct {
 	// it to cmdtree.Validate).  Empty list means every recommended
 	// command parsed cleanly against the cobra tree.
 	CommandWarnings []CommandWarning
+
+	// ToolBudgetExhausted is true when the model used the whole
+	// MaxToolCallsPerTurn budget and Text was produced by a final
+	// call with no tools offered. The answer may rest on fewer
+	// lookups than the model wanted.
+	ToolBudgetExhausted bool
 }
 
 // CommandWarning is one validator hit on a `pg_hardstorage <...>`
@@ -1078,7 +1084,45 @@ func (s *Session) runTurn(ctx context.Context) (*Reply, error) {
 			ToolResult: resultBody,
 		})
 	}
-	return reply, fmt.Errorf("chat: tool-call budget exhausted (max %d per turn)", s.MaxToolCallsPerTurn)
+	return s.answerAfterToolBudget(ctx, reply)
+}
+
+// toolBudgetNote is sent when the model has used its whole tool-call
+// budget without answering. The tools it already ran usually hold
+// enough to answer; failing the turn would throw that away.
+const toolBudgetNote = "You have used the whole tool-call budget for this question. " +
+	"Answer now from the information above, without calling any tool. " +
+	"Say which parts you could not check."
+
+// answerAfterToolBudget asks for a final answer with no tools offered
+// once MaxToolCallsPerTurn is spent. Only when that still yields no
+// text does the turn fail with the budget error.
+func (s *Session) answerAfterToolBudget(ctx context.Context, reply *Reply) (*Reply, error) {
+	budgetErr := fmt.Errorf("chat: tool-call budget exhausted (max %d per turn)", s.MaxToolCallsPerTurn)
+	if s.MaxTokenBudgetPerSession > 0 && s.usedTokens >= s.MaxTokenBudgetPerSession {
+		return reply, budgetErr
+	}
+	s.emit("llm.tool_budget_exhausted", map[string]any{
+		"max_tool_calls": s.MaxToolCallsPerTurn,
+	})
+	s.History = append(s.History, llmprovider.Message{Role: "user", Content: toolBudgetNote})
+	text, toolCall, usage, err := s.callProviderOnce(ctx, nil)
+	reply.Usage.PromptTokens += usage.PromptTokens
+	reply.Usage.CompletionTokens += usage.CompletionTokens
+	reply.Usage.TotalTokens += usage.TotalTokens
+	s.usedTokens += usage.TotalTokens
+	if err != nil {
+		return reply, fmt.Errorf("%w; final answer without tools failed: %v", budgetErr, err)
+	}
+	if text == "" || toolCall != nil {
+		// A provider that ignores the empty tool list and asks for a
+		// tool again gets no further round.
+		return reply, budgetErr
+	}
+	s.History = append(s.History, llmprovider.Message{Role: "assistant", Content: text})
+	reply.Text = text
+	reply.ToolBudgetExhausted = true
+	return reply, nil
 }
 
 // callProviderOnce sends s.History to the provider and consumes
@@ -1273,7 +1317,7 @@ const flagCheatsheetAddendum = "## Flag inventory cheatsheet\n\n" +
 	"recommending one of these commands, use ONLY the flags shown\n" +
 	"here.  For anything else, call `read_command_help`.\n\n" +
 	"- `repair scrub` — `--repo` (required), `--heal`, `--replica`\n" +
-	"  (required when `--heal`), `--limit`.  No `--recover`, no\n" +
+	"  (required when `--heal`), `--sample-count`.  No `--recover`, no\n" +
 	"  `--verbose`, no `--show-affected-backups`, no `--list-flagged`.\n" +
 	"  Recovery from a bit-rot mismatch is `repair scrub --heal\n" +
 	"  --replica <url>` — pg_hardstorage heals by re-fetching from\n" +
@@ -1296,8 +1340,8 @@ const flagCheatsheetAddendum = "## Flag inventory cheatsheet\n\n" +
 	"  (required; the tenant containing the subject's data),\n" +
 	"  `--article` (GDPR article ENUM, not a table name — values:\n" +
 	"  `art_15_access`, `art_17_erasure`, `other`, default\n" +
-	"  `art_17_erasure`), `--window-from` (RFC3339 timestamp),\n" +
-	"  `--window-to` (RFC3339 timestamp), `--note`, `--deployment`,\n" +
+	"  `art_17_erasure`), `--since` / `--until` (RFC3339, a date\n" +
+	"  like 2024-01-01, or a duration like 30d), `--note`, `--deployment`,\n" +
 	"  `--skip-sign`.  Always include `--repo` — the command refuses\n" +
 	"  without it.  There is NO `--table` flag — dsa locate searches\n" +
 	"  every backup's manifest; the manifest itself indexes tables.\n" +
@@ -1313,7 +1357,7 @@ const flagCheatsheetAddendum = "## Flag inventory cheatsheet\n\n" +
 	"         as the audit-chain proof of the compliance posture\n" +
 	"         (every dsa.* event is hash-chained).\n" +
 	"- `partial inspect` / `partial restore` — `--repo` (required),\n" +
-	"  `--backup` (NOT `--backup-id`), `--tables` (plural, comma-\n" +
+	"  `--backup-id` (a backup ID or `latest`), `--tables` (plural, comma-\n" +
 	"  separated, qualified e.g. `public.users,public.events`),\n" +
 	"  `--target` (restore only), `--pg-connection` or\n" +
 	"  `--relfilenode-map`, `--force`.  Partial restore is\n" +
@@ -1326,7 +1370,7 @@ const flagCheatsheetAddendum = "## Flag inventory cheatsheet\n\n" +
 	"  explicitly so the operator picks the right tool.\n" +
 	"- `wal stream` — `--repo`, `--pg-connection`, `--slot`,\n" +
 	"  `--start-lsn`, `--no-reconnect`, `--no-slot`,\n" +
-	"  `--no-inactivity-timeout`, `--skip-preflight`, `--once`,\n" +
+	"  `--inactivity-timeout off`, `--skip-preflight`, `--once`,\n" +
 	"  `--status-interval`, `--inactivity-timeout`,\n" +
 	"  `--max-reconnect-backoff`.  No `--reset-slot` — recreate a\n" +
 	"  missing slot via `wal repair` (alias of `repair slot`).\n" +
@@ -1345,13 +1389,13 @@ const flagCheatsheetAddendum = "## Flag inventory cheatsheet\n\n" +
 	"  `--no-chain`, `--no-approvals`.  No `--wal` flag.  WAL-side\n" +
 	"  diagnosis lives under `wal gaps` and `recovery readiness`.\n" +
 	"- `compliance report` — `--repo`, `--since`, `--until`,\n" +
-	"  `--format json|markdown` (no `pdf`), plus `--no-*` toggles\n" +
-	"  per section.  `--output` controls FORMAT, not the file path;\n" +
-	"  redirect with shell `> file` to save.\n" +
+	"  `-o text|json|markdown` (`-o markdown` = the full report; no\n" +
+	"  `pdf`), plus `--no-*` toggles per section.  `--output` controls\n" +
+	"  FORMAT, not the file path; redirect with shell `> file` to save.\n" +
 	"- `forecast` — `--repo`, `--baseline-window`, `--horizon`\n" +
 	"  (repeatable), `--price-per-gb-month`, `--currency`,\n" +
 	"  `--pricing-model`, `--deployment`, `--no-fleet`,\n" +
-	"  `--no-anomalies`, `--format json|markdown`.  No `--months`.\n" +
+	"  `--no-anomalies`, `-o markdown` for the report.  No `--months`.\n" +
 	"- `rotate` — policies are `gfs` (default) / `simple` / `count`.\n" +
 	"  `--keep-fulls N` pairs with `count`; `--keep-for <dur>` pairs\n" +
 	"  with `simple`; `--keep-daily/-weekly/-monthly/-yearly` pair\n" +
@@ -1394,12 +1438,13 @@ const flagCheatsheetAddendum = "## Flag inventory cheatsheet\n\n" +
 	"- `recovery drill` — `recovery drill <deployment>` (deployment\n" +
 	"  is POSITIONAL).  Flag for explicit backup is `--backup-id`\n" +
 	"  (NOT `--backup`).  Other real flags: `--pg-major`, `--image`,\n" +
-	"  `--allow-skip-verify`, `--skip-verify`, `--keep`,\n" +
-	"  `--format json|markdown`.  Sibling: `recovery drill history`\n" +
+	"  `--allow-skip-verify`, `--skip-verify`, `--keep`, `--rto 30m`,\n" +
+	"  `-o markdown` for the report.  Sibling: `recovery drill history`\n" +
 	"  lists past drills.\n" +
 	"- `recovery readiness` / `recovery windows` — `recovery\n" +
 	"  readiness <deployment>` and `recovery windows <deployment>`,\n" +
-	"  both POSITIONAL.\n" +
+	"  both POSITIONAL.  Readiness targets are durations:\n" +
+	"  `--rpo 15m --rto 1h` (default: the `slo set` targets).\n" +
 	"- `timetravel create` — ALL FLAGS, no positional deployment.\n" +
 	"  Required: `--deployment`, `--at <time|LSN>`, `--repo`,\n" +
 	"  `--target`.  Optional: `--ttl`, `--force`.  NO `--backup-id`\n" +
@@ -1451,7 +1496,7 @@ const flagCheatsheetAddendum = "## Flag inventory cheatsheet\n\n" +
 	"  `--repo <url>`.  The repo flag is mandatory because `show`\n" +
 	"  works without a deployment context.  Optional\n" +
 	"  `--include-deleted` surfaces tombstoned manifests.\n" +
-	"- `partial inspect` — `--repo`, `--backup` (NOT `--deployment`\n" +
+	"- `partial inspect` — `--repo`, `--backup-id` (NOT `--deployment`\n" +
 	"  — partial-restore commands operate on a backup, not a\n" +
 	"  deployment), `--tables`, optional `--pg-connection`.  No\n" +
 	"  `--deployment` flag here.\n\n" +
@@ -1566,7 +1611,7 @@ const fewShotAddendum = "## Example answers (shape only — not literal facts)\n
 	"  --subject-id 8c2d \\\n" +
 	"  --tenant acme-prod \\\n" +
 	"  --article art_17_erasure \\\n" +
-	"  --window-from 2024-01-01\n" +
+	"  --since 2024-01-01\n" +
 	"```\n\n" +
 	"`--repo` is required; the command refuses without it.\n" +
 	"`--article` is the GDPR-article enum, not a table name.\n" +

@@ -236,7 +236,7 @@ func TestReleaseGate_BackupVerifyRestore(t *testing.T) {
 		fatalCmd(t, "verify --existence-only", args, out, err)
 	}
 
-	// 5. restore into a fresh target dir.  --verify-restore=off
+	// 5. restore into a fresh target dir.  --start-check=off
 	// because cluster-start verification needs Docker-in-Docker
 	// for the sandbox PG, and we already have a real PG via
 	// testcontainers — re-spinning another would double the
@@ -245,7 +245,7 @@ func TestReleaseGate_BackupVerifyRestore(t *testing.T) {
 	args = []string{"restore", deployment, backupID,
 		"--repo", repoURL,
 		"--target", target,
-		"--verify-restore", "off",
+		"--start-check", "off",
 		"--output", "json"}
 	if out, err := runBin(t, bin, args...); err != nil {
 		fatalCmd(t, "restore", args, out, err)

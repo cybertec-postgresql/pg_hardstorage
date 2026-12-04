@@ -182,8 +182,14 @@ func cliConventions(cmds []*cobra.Command) string {
 		case hasDry:
 			dryOnly = append(dryOnly, name)
 		}
-		if ff := f.Lookup("format"); ff != nil && strings.Contains(ff.Usage, "markdown") {
-			layout = append(layout, name)
+		// The report commands: their old --format markdown is now
+		// -o markdown (internal/cli deprecatedReportFormatFlag).
+		if ff := f.Lookup("format"); ff != nil {
+			for _, kv := range ff.Annotations["pg_hardstorage/implies-output"] {
+				if kv == "markdown=markdown" {
+					layout = append(layout, name)
+				}
+			}
 		}
 	}
 	list := func(names []string) string {
@@ -196,21 +202,26 @@ func cliConventions(cmds []*cobra.Command) string {
 	b.WriteString("## Conventions\n\n")
 	b.WriteString("### Previewing and confirming a change\n\n")
 	b.WriteString("Commands that change or delete data come in three styles. Which one a\n")
-	b.WriteString("command uses is fixed by its flags, and no command carries both\n")
-	b.WriteString("`--apply` and `--dry-run`:\n\n")
+	b.WriteString("command uses is fixed by its flags, and no command shows both\n")
+	b.WriteString("`--apply` and `--dry-run` in its `--help`:\n\n")
 	b.WriteString("| Flags | Bare invocation | To act | Commands |\n")
 	b.WriteString("| --- | --- | --- | --- |\n")
 	fmt.Fprintf(&b, "| `--apply` | dry run: reports what it would do and changes nothing | `--apply` | %s |\n", list(apply))
 	fmt.Fprintf(&b, "| `--dry-run` and `--yes` | see the command's page: a bulk removal refuses until confirmed | `--yes`; `--dry-run` previews without confirmation | %s |\n", list(confirm))
 	fmt.Fprintf(&b, "| `--dry-run` | acts | `--dry-run` previews | %s |\n", list(dryOnly))
 	b.WriteString("\nSo `--apply` always means \"the default was a dry run\", and\n")
-	b.WriteString("`--dry-run` always means \"the default acts, or asks first\".\n\n")
+	b.WriteString("`--dry-run` always means \"the default acts, or asks first\".\n")
+	b.WriteString("The `--apply` commands also accept `--dry-run`, which only states\n")
+	b.WriteString("their default. It is not listed in their `--help`, and giving it\n")
+	b.WriteString("together with `--apply` is refused (exit 2). A script can\n")
+	b.WriteString("therefore pass `--dry-run` for a preview on any of these commands.\n")
+	b.WriteString("`--yes` is never a synonym for `--apply`.\n\n")
 	b.WriteString("### Output\n\n")
-	b.WriteString("`-o/--output` selects the encoding on every command: text on a\n")
-	b.WriteString("terminal, JSON off one. On the report commands below, `--format`\n")
-	b.WriteString("selects only the layout of the text report (`json` = compact\n")
-	b.WriteString("summary, `markdown` = full report); `-o json` emits the JSON body\n")
-	b.WriteString("whatever `--format` says.\n\n")
+	b.WriteString("`-o/--output` selects the output format on every command: text on a\n")
+	b.WriteString("terminal, JSON off one. On the report commands below, `-o text` is\n")
+	b.WriteString("a compact summary, `-o markdown` the full Markdown report and\n")
+	b.WriteString("`-o json` the JSON body. Their old `--format json|markdown` is a\n")
+	b.WriteString("deprecated, hidden spelling (`--format markdown` = `-o markdown`).\n\n")
 	fmt.Fprintf(&b, "%s\n\n", list(layout))
 	return b.String()
 }

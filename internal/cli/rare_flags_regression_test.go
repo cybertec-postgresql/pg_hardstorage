@@ -40,11 +40,11 @@ func TestRareFloatFlagsRejectNonFiniteValues(t *testing.T) {
 
 func TestRepairScrubRejectsNegativeLimitBeforeRepoAccess(t *testing.T) {
 	stdout, stderr, exit := runCmd(t,
-		"repair", "scrub", "--repo", "file:///missing", "--limit", "-1")
+		"repair", "scrub", "--repo", "file:///missing", "--sample-count", "-1")
 	if exit != int(output.ExitMisuse) {
 		t.Fatalf("exit=%d, want %d\nstdout=%s\nstderr=%s", exit, output.ExitMisuse, stdout, stderr)
 	}
-	if !strings.Contains(stdout+stderr, "--limit must be >= 0") {
+	if !strings.Contains(stdout+stderr, "--sample-count must be >= 0") {
 		t.Fatalf("unexpected error\nstdout=%s\nstderr=%s", stdout, stderr)
 	}
 }

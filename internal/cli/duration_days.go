@@ -3,6 +3,8 @@
 package cli
 
 import (
+	"fmt"
+	"strings"
 	"time"
 
 	"github.com/spf13/pflag"
@@ -48,4 +50,43 @@ func (daysDurationValue) Type() string { return "duration" }
 func DurationDaysVar(f *pflag.FlagSet, target *time.Duration, name string, value time.Duration, usage string) {
 	*target = value
 	f.Var(daysDurationValue{target: target}, name, usage)
+}
+
+// offDurationValue is a duration flag that also takes "off" (or
+// "none" / "disabled"), stored as a negative duration — the tri-state
+// convention of streaming.Reader: > 0 exact, 0 default, < 0 disabled.
+type offDurationValue struct{ target *time.Duration }
+
+func (v offDurationValue) String() string {
+	if v.target == nil {
+		return "0s"
+	}
+	if *v.target < 0 {
+		return "off"
+	}
+	return v.target.String()
+}
+func (v offDurationValue) Set(s string) error {
+	switch strings.ToLower(strings.TrimSpace(s)) {
+	case "off", "none", "disabled":
+		*v.target = -1
+		return nil
+	}
+	d, err := ParseDurationDays(s)
+	if err != nil {
+		return fmt.Errorf("%w (or \"off\")", err)
+	}
+	if d < 0 {
+		return fmt.Errorf("negative duration %q: use \"off\" to disable", s)
+	}
+	*v.target = d
+	return nil
+}
+func (offDurationValue) Type() string { return "duration|off" }
+
+// OffDurationVar registers a duration flag that also accepts "off",
+// which sets *target to -1.
+func OffDurationVar(f *pflag.FlagSet, target *time.Duration, name string, value time.Duration, usage string) {
+	*target = value
+	f.Var(offDurationValue{target: target}, name, usage)
 }

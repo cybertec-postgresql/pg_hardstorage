@@ -9,7 +9,10 @@
 //
 // It is a crash-tolerant lock: the marker carries an ExpiresAt, so a
 // holder that dies mid-backup never releases it, but the lease lapses
-// and the next backup reclaims it automatically.  Mutual exclusion is
+// and the next backup reclaims it automatically.  A holder that was
+// SIGKILLed / OOM-killed is reclaimed sooner when the next acquirer runs
+// on the same host and can prove the holder process is gone (see
+// lease_holder.go).  Mutual exclusion is
 // enforced by the storage layer's atomic conditional put (IfNotExists)
 // — the same primitive the manifest commit uses — so no external lock
 // service is required.
@@ -37,7 +40,6 @@ import (
 	"errors"
 	"fmt"
 	stdio "io"
-	"os"
 	"strings"
 	"sync"
 	"time"
@@ -153,10 +155,15 @@ const reclaimEchoRetries = 3
 const defaultLeaseSettle = 400 * time.Millisecond
 
 // LeaseOptions tunes AcquireBackupLease.  The zero value uses
-// DefaultLeaseTTL, time.Now, and a "<hostname>/pid-<pid>" owner.
+// DefaultLeaseTTL, time.Now, and the process-identifying owner from
+// defaultLeaseOwner (lease_holder.go).
 type LeaseOptions struct {
 	// Owner is the identity recorded in the lease (shown to a blocked
-	// acquirer).  Empty defaults to "<hostname>/pid-<pid>".
+	// acquirer).  Empty defaults to
+	// "<hostname>/pid-<pid>/start-<ticks>/boot-<id>/pidns-<inode>",
+	// which lets a later acquirer on the same host take the lease over
+	// as soon as this process is gone. A custom owner disables that:
+	// such a lease lapses by TTL only.
 	Owner string
 	// TTL overrides DefaultLeaseTTL.  Zero means the default.
 	TTL time.Duration
@@ -164,6 +171,9 @@ type LeaseOptions struct {
 	now func() time.Time
 	// settle overrides defaultLeaseSettle, injected by tests.
 	settle time.Duration
+	// probe overrides the dead-holder probe, injected by tests. Nil
+	// means systemHolderProbe().
+	probe *holderProbe
 	// AllowUnenforceable proceeds even when the backend cannot create
 	// objects atomically, accepting that the lease excludes nothing.
 	// Only sensible for a deployment where exactly one backup runner
@@ -190,15 +200,29 @@ type Lease struct {
 
 	mu   sync.Mutex
 	body leaseBody // the document we last wrote (our fencing token)
+
+	// reclaimed is set when this acquisition broke a lease that had
+	// not been released by its holder (expired, or holder provably
+	// dead). Nil for a fresh acquire or a normal post-release succession.
+	reclaimed *LeaseReclaim
 }
 
-func defaultLeaseOwner() string {
-	host, err := os.Hostname()
-	if err != nil || host == "" {
-		host = "unknown-host"
-	}
-	return fmt.Sprintf("%s/pid-%d", host, os.Getpid())
+// LeaseReclaim describes an unreleased lease that AcquireBackupLease
+// broke to take the deployment over.
+type LeaseReclaim struct {
+	PreviousOwner      string
+	PreviousAcquiredAt time.Time
+	PreviousExpiresAt  time.Time
+	// HolderDead is true when the lease was broken BEFORE its expiry
+	// because its holder was proven dead on this host; false when it
+	// had simply expired.
+	HolderDead bool
+	// Reason is a human-readable account of why it was judged stale.
+	Reason string
 }
+
+// Reclaimed reports the unreleased lease this acquisition broke, or nil.
+func (l *Lease) Reclaimed() *LeaseReclaim { return l.reclaimed }
 
 // AcquireBackupLease takes the lease for deployment, or fails.
 //
@@ -225,10 +249,6 @@ func AcquireBackupLease(ctx context.Context, sp storage.StoragePlugin, deploymen
 	if now == nil {
 		now = func() time.Time { return time.Now().UTC() }
 	}
-	owner := opts.Owner
-	if owner == "" {
-		owner = defaultLeaseOwner()
-	}
 	settle := opts.settle
 	if settle <= 0 {
 		settle = defaultLeaseSettle
@@ -247,6 +267,30 @@ func AcquireBackupLease(ctx context.Context, sp storage.StoragePlugin, deploymen
 			"runner can exist, pass --allow-concurrent to backup or set "+
 			"allow_unenforceable_lease: true on the deployment",
 			ErrLeaseNotEnforceable, sp.Name(), deployment)
+	}
+
+	probe := systemHolderProbe()
+	if opts.probe != nil {
+		probe = *opts.probe
+	}
+	owner := opts.Owner
+	if owner == "" {
+		owner = probe.defaultOwner()
+	}
+	// stale reports whether a stored lease may be broken: released by
+	// its holder, past its expiry, or held by a process proven dead on
+	// this very host (see lease_holder.go — doubt always means "live").
+	stale := func(b leaseBody) (bool, bool, string) {
+		if b.Released {
+			return true, false, "released"
+		}
+		if !now().Before(b.ExpiresAt) {
+			return true, false, "lease expired at " + b.ExpiresAt.UTC().Format(time.RFC3339)
+		}
+		if dead, why := probe.holderGone(b.Owner); dead {
+			return true, true, why
+		}
+		return false, false, ""
 	}
 
 	l := &Lease{sp: sp, deployment: deployment, ttl: ttl, now: now, settle: settle}
@@ -278,10 +322,17 @@ func AcquireBackupLease(ctx context.Context, sp storage.StoragePlugin, deploymen
 		}
 		return nil, fmt.Errorf("backup: a lease for %q exists but could not be read: %w", deployment, rerr)
 	}
-	if !existing.Released && now().Before(existing.ExpiresAt) {
-		return nil, fmt.Errorf("%w (held by %q, acquired %s, expires %s)",
+	isStale, holderDead, staleWhy := stale(existing)
+	if !isStale {
+		return nil, fmt.Errorf("%w (held by %q, acquired %s, expires %s). "+
+			"If that backup is still running, let it finish. If its process has died "+
+			"(e.g. OOM-killed), the lease lapses on its own at the expiry time; a backup "+
+			"started on the same host as the dead holder takes the lease over immediately. "+
+			"To clear it sooner by hand, first make sure no backup of this deployment is "+
+			"running anywhere, then delete the object %q from the repository",
 			ErrBackupInProgress, existing.Owner,
-			existing.AcquiredAt.Format(time.RFC3339), existing.ExpiresAt.Format(time.RFC3339))
+			existing.AcquiredAt.Format(time.RFC3339), existing.ExpiresAt.Format(time.RFC3339),
+			backupLeaseKey(deployment))
 	}
 
 	// Stale: break and retake.
@@ -352,8 +403,8 @@ func AcquireBackupLease(ctx context.Context, sp storage.StoragePlugin, deploymen
 		}
 		return nil, fmt.Errorf("backup: recheck stale lease for %q: %w", deployment, rcerr)
 	}
-	if recheck.Owner != existing.Owner || !recheck.AcquiredAt.Equal(existing.AcquiredAt) ||
-		(!recheck.Released && now().Before(recheck.ExpiresAt)) {
+	if st, _, _ := stale(recheck); recheck.Owner != existing.Owner ||
+		!recheck.AcquiredAt.Equal(existing.AcquiredAt) || !st {
 		// Someone else already broke + retook it (or the holder revived).
 		return nil, ErrBackupInProgress
 	}
@@ -425,6 +476,15 @@ func AcquireBackupLease(ctx context.Context, sp storage.StoragePlugin, deploymen
 		return nil, verr
 	}
 	l.setBody(body)
+	if !recheck.Released {
+		l.reclaimed = &LeaseReclaim{
+			PreviousOwner:      recheck.Owner,
+			PreviousAcquiredAt: recheck.AcquiredAt,
+			PreviousExpiresAt:  recheck.ExpiresAt,
+			HolderDead:         holderDead,
+			Reason:             staleWhy,
+		}
+	}
 	return l, nil
 }
 

@@ -229,7 +229,8 @@ type TakeOptions struct {
 
 	// LeaseOwner is the identity recorded in the backup lease (shown
 	// in the "already in progress" error a blocked second backup
-	// gets).  Empty defaults to "<hostname>/pid-<pid>".
+	// gets).  Empty defaults to the process-identifying
+	// "<hostname>/pid-<pid>/start-…/boot-…/pidns-…" form.
 	LeaseOwner string
 }
 
@@ -485,6 +486,22 @@ func take(ctx context.Context, opts TakeOptions, abortCtx *context.Context) (*Re
 			}
 			return nil, output.NewError("backup.lease_failed",
 				fmt.Sprintf("backup: acquire lease for %q: %v", opts.Deployment, lerr)).Wrap(lerr)
+		}
+		if rc := lease.Reclaimed(); rc != nil {
+			// We broke a lease its holder never released. Say so loudly:
+			// the operator should know a previous backup died (OOM-kill,
+			// kill -9, node loss) and left no manifest behind.
+			emit(output.NewEvent(output.SeverityWarning, "backup", "lease_stale_broken").
+				WithSubject(output.Subject{Deployment: opts.Deployment}).
+				WithBody(map[string]any{
+					"previous_owner":       rc.PreviousOwner,
+					"previous_acquired_at": rc.PreviousAcquiredAt.UTC().Format(time.RFC3339),
+					"previous_expires_at":  rc.PreviousExpiresAt.UTC().Format(time.RFC3339),
+					"holder_dead":          rc.HolderDead,
+					"reason":               rc.Reason,
+					"message": fmt.Sprintf("took over the backup lease of a previous backup that never released it (%s); "+
+						"that backup did not complete", rc.Reason),
+				}))
 		}
 		// Release with a background context so it still runs when the
 		// backup's own ctx was cancelled (timeout / Ctrl-C).

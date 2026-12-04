@@ -59,39 +59,28 @@ also accepted).`,
 }
 
 func newSloSetCmd() *cobra.Command {
-	var (
-		rpoStr string
-		rtoStr string
-	)
+	var rpoSeconds, rtoSeconds int64
 	c := &cobra.Command{
 		Use:          "set <deployment>",
 		Short:        "Declare RPO / RTO targets for a deployment",
 		Args:         cobra.ExactArgs(1),
 		SilenceUsage: true,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runSloSet(cmd, args[0], rpoStr, rtoStr)
+			return runSloSet(cmd, args[0], rpoSeconds, rtoSeconds)
 		},
 	}
-	c.Flags().StringVar(&rpoStr, "rpo", "",
+	// Same duration flags as `recovery readiness --rpo/--rto`.
+	c.Flags().Var(secondsTargetValue{&rpoSeconds}, "rpo",
 		"max acceptable backup lag (e.g. 1h, 30m, 24h, 7d)")
-	c.Flags().StringVar(&rtoStr, "rto", "",
+	c.Flags().Var(secondsTargetValue{&rtoSeconds}, "rto",
 		"max acceptable restore time (e.g. 10m, 1h)")
 	return c
 }
 
-func runSloSet(cmd *cobra.Command, deployment, rpoStr, rtoStr string) error {
+func runSloSet(cmd *cobra.Command, deployment string, rpoSeconds, rtoSeconds int64) error {
 	d := DispatcherFrom(cmd)
-	rpo, err := parseSLODuration(rpoStr)
-	if err != nil {
-		return output.NewError("usage.bad_flag",
-			fmt.Sprintf("slo set: --rpo: %v", err)).Wrap(output.ErrUsage)
-	}
-	rto, err := parseSLODuration(rtoStr)
-	if err != nil {
-		return output.NewError("usage.bad_flag",
-			fmt.Sprintf("slo set: --rto: %v", err)).Wrap(output.ErrUsage)
-	}
-	if rpoStr == "" && rtoStr == "" {
+	setRPO, setRTO := cmd.Flags().Changed("rpo"), cmd.Flags().Changed("rto")
+	if !setRPO && !setRTO {
 		return output.NewError("usage.missing_flag",
 			"slo set: at least one of --rpo / --rto must be set (use `slo clear` to remove targets)").
 			Wrap(output.ErrUsage)
@@ -105,11 +94,11 @@ func runSloSet(cmd *cobra.Command, deployment, rpoStr, rtoStr string) error {
 	if err != nil {
 		return err
 	}
-	if rpoStr != "" {
-		dep.SLO.RPOSeconds = int64(rpo / time.Second)
+	if setRPO {
+		dep.SLO.RPOSeconds = rpoSeconds
 	}
-	if rtoStr != "" {
-		dep.SLO.RTOSeconds = int64(rto / time.Second)
+	if setRTO {
+		dep.SLO.RTOSeconds = rtoSeconds
 	}
 	cfg.Deployments[deployment] = dep
 	if err := write(cfg); err != nil {
@@ -252,7 +241,7 @@ func runSloReport(cmd *cobra.Command, scope, repoOverride string) error {
 	sort.Slice(rows, func(i, j int) bool { return rows[i].Deployment < rows[j].Deployment })
 	return d.Result(output.NewResult(cmd.CommandPath()).WithBody(sloReportBody{
 		Count:       len(rows),
-		EvaluatedAt: now.Format(time.RFC3339),
+		EvaluatedAt: now.UTC().Format(time.RFC3339),
 		Deployments: rows,
 	}))
 }
@@ -308,37 +297,6 @@ func computeRPOActual(ctx context.Context, row sloReportRow, repoURL string, now
 			fmtSeconds(actual-row.RPOTarget))
 	}
 	return row
-}
-
-// parseSLODuration is a permissive duration parser. Accepts Go's
-// time.ParseDuration shapes ("1h", "30m") plus "<N>d" for
-// day-shorthand which time.ParseDuration doesn't natively support
-// but operators commonly use.
-func parseSLODuration(s string) (time.Duration, error) {
-	s = strings.TrimSpace(s)
-	if s == "" {
-		return 0, nil
-	}
-	// Day shorthand: "7d" → 7*24h. Stripped before time.ParseDuration.
-	if strings.HasSuffix(s, "d") {
-		nStr := strings.TrimSuffix(s, "d")
-		var n int
-		if _, err := fmt.Sscanf(nStr, "%d", &n); err != nil {
-			return 0, fmt.Errorf("parse %q: bad day count", s)
-		}
-		if n < 0 {
-			return 0, fmt.Errorf("parse %q: negative duration", s)
-		}
-		return time.Duration(n) * 24 * time.Hour, nil
-	}
-	d, err := time.ParseDuration(s)
-	if err != nil {
-		return 0, fmt.Errorf("parse %q: %w", s, err)
-	}
-	if d < 0 {
-		return 0, fmt.Errorf("parse %q: negative duration", s)
-	}
-	return d, nil
 }
 
 // fmtSeconds renders an integer-seconds duration as a compact

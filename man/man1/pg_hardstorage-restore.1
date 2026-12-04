@@ -26,7 +26,7 @@ Refuses to write into a non-empty target unless --force is passed.
 Use --preview to inspect what a real restore would do without
 touching disk. Use --verify=auto|skip|require to control the post-
 restore pg_verifybackup gate; it runs on the directory exactly as
-restored, before the --verify-restore boot test. The boot test starts
+restored, before the --start-check boot test. The boot test starts
 PostgreSQL in the target with a private socket, log and trust-only
 pg_hba (the restored pg_hba.conf is not consulted) and puts back
 postgresql.auto.conf afterwards; what remains is what a first start
@@ -50,6 +50,25 @@ binary's wal-fetch shim. Recovery settings a previous restore left in
 the backed-up postgresql.auto.conf are removed, and every recovery
 target the new block does not set is reset to '', so inherited
 targets never combine with the requested one.
+
+.PP
+Selective restore (pgBackRest's --db-include):
+  --db-include app            restore only database "app" (repeatable)
+  --db-exclude scratch        restore everything except "scratch" (repeatable)
+
+.PP
+global/ and the system databases (template0, template1, postgres) are
+always restored. The data files of every database left out (all but
+its PG_VERSION) are written as zero-filled sparse files of their
+original size, without being downloaded: PostgreSQL starts and replays
+WAL (PITR works), refuses connections to those databases, and lets you
+DROP DATABASE them once the cluster is up. Names are resolved from the
+backup's own pg_database catalog; a numeric database OID is accepted
+too, and an unknown name is refused with the list of databases the
+backup contains. Databases created after the backup was taken appear
+through WAL replay and are always restored. An incremental chain is
+merged in full and the selection applied to the merged result (no
+download saving). Not available with --preview or --control-plane.
 
 
 .SH OPTIONS
@@ -80,6 +99,14 @@ targets never combine with the requested one.
 .PP
 \fB--control-plane-token-file\fP=""
 	file containing the bearer token for the control plane
+
+.PP
+\fB--db-exclude\fP=[]
+	restore every database except this one (name or OID; repeatable): its relation files are written as zero-filled sparse files (drop it afterwards). template0, template1 and postgres cannot be excluded. Mutually exclusive with --db-include
+
+.PP
+\fB--db-include\fP=[]
+	restore only this database (name or OID; repeatable); the system databases are always restored and every other database's relation files are written as zero-filled sparse files (drop those databases afterwards). Mutually exclusive with --db-exclude
 
 .PP
 \fB--fetch-concurrency\fP=0
@@ -120,6 +147,10 @@ targets never combine with the requested one.
 .PP
 \fB--skip-gap-check\fP[=false]
 	bypass the WAL pre-flights: known WAL gaps, missing timeline history, and a backup whose WAL exists nowhere (operator override; the override is audit-logged)
+
+.PP
+\fB--start-check\fP="auto"
+	post-restore cluster-start smoke test: auto|off|required|dump (catches empty-dirs / permissions / startup failures that pg_verifybackup cannot)
 
 .PP
 \fB--tablespace-mapping\fP=[]
@@ -163,11 +194,7 @@ targets never combine with the requested one.
 
 .PP
 \fB--verify\fP="auto"
-	post-restore pg_verifybackup gate: auto|skip|require
-
-.PP
-\fB--verify-restore\fP="auto"
-	post-restore CLUSTER-START smoke test: off|auto|required|dump (catches issue-#7-class empty-dirs / permissions / startup failures that pg_verifybackup cannot)
+	post-restore pg_verifybackup check of the restored files: auto|off|required
 
 
 .SH OPTIONS INHERITED FROM PARENT COMMANDS
@@ -178,14 +205,6 @@ targets never combine with the requested one.
 .PP
 \fB-c\fP, \fB--config\fP=""
 	path to config file (default: XDG/FHS lookup)
-
-.PP
-\fB--cpu-profile\fP=""
-	write a pprof CPU profile to this path for the duration of the command (\fBgo tool pprof <path>\fR to analyse). Off when empty.
-
-.PP
-\fB--mem-profile\fP=""
-	write a pprof heap profile to this path at command exit. Off when empty.
 
 .PP
 \fB--no-color\fP[=false]
@@ -200,20 +219,12 @@ targets never combine with the requested one.
 	OpenTelemetry OTLP/HTTP endpoint (e.g. http://otel-collector:4318); empty disables tracing
 
 .PP
-\fB--otel-stdout\fP[=false]
-	also export OpenTelemetry traces to stderr (useful for dev)
-
-.PP
 \fB-o\fP, \fB--output\fP=""
 	output format: text|json|ndjson|yaml|template|csv|markdown|html|tap|junit|pdf (default: text on TTY, json off-TTY)
 
 .PP
-\fB--profile-port\fP=0
-	if non-zero, expose net/http/pprof on 127.0.0.1: for live profiling of long-running commands (e.g. \fBgo tool pprof http://127.0.0.1:6060/debug/pprof/profile?seconds=30\fR). Off when zero.
-
-.PP
 \fB-q\fP, \fB--quiet\fP[=false]
-	suppress non-essential output
+	print only warnings, errors and the result: progress and informational events are not shown (sinks and the audit log still get them)
 
 .PP
 \fB--template\fP=""

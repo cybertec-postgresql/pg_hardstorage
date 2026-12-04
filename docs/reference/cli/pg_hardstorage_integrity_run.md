@@ -21,32 +21,28 @@ pg_hardstorage integrity run [flags]
 ### Options
 
 ```
-      --count int           sample chunk count (only valid with --strategy content-sample)
-      --deployment string   scope to one deployment (default: every deployment)
-  -h, --help                help for run
-      --note string         operator note recorded with the run (e.g. 'weekly cron')
-      --percent int         sample percent (0..100; only valid with --strategy content-sample)
-      --repo string         repository URL (required)
-      --seed int            deterministic sampling seed (0 → derived from chunk count)
-      --skip-sign           compute the run but do not sign / persist it (testing)
-      --strategy string     manifests-only | presence | content-sample | content-full (default "presence")
+      --deployment string    scope to one deployment (default: every deployment)
+  -h, --help                 help for run
+      --note string          operator note recorded with the run (e.g. 'weekly cron')
+      --repo string          repository URL (required)
+      --sample-count int     number of chunks to sample (only valid with --strategy content-sample)
+      --sample-percent int   percent of chunks to sample (0..100; only valid with --strategy content-sample)
+      --seed int             deterministic sampling seed (0 → derived from chunk count)
+      --skip-sign            compute the run but do not sign / persist it (testing)
+      --strategy string      manifests-only | presence | content-sample | content-full (default "presence")
 ```
 
 ### Options inherited from parent commands
 
 ```
-      --airgapped airgapped: strict                                                       refuse outbound endpoints (LLM providers, sinks, OTLP collectors) outside loopback / RFC1918 / explicit airgap.allowlist. Also enabled by PG_HARDSTORAGE_AIRGAPPED=1 or airgapped: strict in the config file.
-  -c, --config string                                                                     path to config file (default: XDG/FHS lookup)
-      --cpu-profile go tool pprof <path>                                                  write a pprof CPU profile to this path for the duration of the command (go tool pprof <path> to analyse). Off when empty.
-      --mem-profile string                                                                write a pprof heap profile to this path at command exit. Off when empty.
-      --no-color                                                                          disable ANSI color in text output
-      --on-error-llm                                                                      on a structured-error failure, drop into the matching LLM helper skill (auto_on_error trigger). Also enabled by PG_HARDSTORAGE_ON_ERROR_LLM=1.
-      --otel-endpoint string                                                              OpenTelemetry OTLP/HTTP endpoint (e.g. http://otel-collector:4318); empty disables tracing
-      --otel-stdout                                                                       also export OpenTelemetry traces to stderr (useful for dev)
-  -o, --output string                                                                     output format: text|json|ndjson|yaml|template|csv|markdown|html|tap|junit|pdf (default: text on TTY, json off-TTY)
-      --profile-port go tool pprof http://127.0.0.1:6060/debug/pprof/profile?seconds=30   if non-zero, expose net/http/pprof on 127.0.0.1:<port> for live profiling of long-running commands (e.g. go tool pprof http://127.0.0.1:6060/debug/pprof/profile?seconds=30). Off when zero.
-  -q, --quiet                                                                             suppress non-essential output
-      --template string                                                                   Go text/template applied when --output template (or implied if --template is set without --output)
+      --airgapped airgapped: strict   refuse outbound endpoints (LLM providers, sinks, OTLP collectors) outside loopback / RFC1918 / explicit airgap.allowlist. Also enabled by PG_HARDSTORAGE_AIRGAPPED=1 or airgapped: strict in the config file.
+  -c, --config string                 path to config file (default: XDG/FHS lookup)
+      --no-color                      disable ANSI color in text output
+      --on-error-llm                  on a structured-error failure, drop into the matching LLM helper skill (auto_on_error trigger). Also enabled by PG_HARDSTORAGE_ON_ERROR_LLM=1.
+      --otel-endpoint string          OpenTelemetry OTLP/HTTP endpoint (e.g. http://otel-collector:4318); empty disables tracing
+  -o, --output string                 output format: text|json|ndjson|yaml|template|csv|markdown|html|tap|junit|pdf (default: text on TTY, json off-TTY)
+  -q, --quiet                         print only warnings, errors and the result: progress and informational events are not shown (sinks and the audit log still get them)
+      --template string               Go text/template applied when --output template (or implied if --template is set without --output)
 ```
 
 ### SEE ALSO

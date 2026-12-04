@@ -4,7 +4,7 @@
 # for the timetravel family, emphasising the reaper path.
 #
 # Leaves covered (gate scope — 2nd touch):
-#   * timetravel cleanup (2nd, with --remove-targets)
+#   * timetravel cleanup (2nd, with --remove-target)
 #   * timetravel list (2nd)
 #   * timetravel create (2nd, negative)
 #   * timetravel destroy (2nd, negative)
@@ -15,7 +15,7 @@ schema: pg_hardstorage.scenario.v1
 name: L2-timetravel-cleanup
 tier: L2
 description: |
-  Exercise cleanup --remove-targets path + cross-cover
+  Exercise cleanup --remove-target path + cross-cover
   list/create/destroy with different inputs.
 
 topology:
@@ -35,13 +35,13 @@ steps:
         - "list"
       expect_exit: 0
 
-  # 1. cleanup with --remove-targets — no expired sessions,
+  # 1. cleanup with --remove-target — no expired sessions,
   # but the flag-parsing path must accept it.
   - cli_run:
       args:
         - "timetravel"
         - "cleanup"
-        - "--remove-targets"
+        - "--remove-target"
       expect_exit: 0
 
   # 2. Negative create with a malformed --at value.

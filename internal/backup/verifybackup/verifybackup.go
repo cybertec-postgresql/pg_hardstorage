@@ -133,6 +133,20 @@ type Result struct {
 	BytesHashed   int64
 	Algorithm     string // "CRC32C", "SHA256", or mixed-set marker
 	SkippedReason string // non-empty when Verify returns nil but skipped (e.g. NONE algorithm)
+	// FilesSizeOnly counts files checked for presence and size only
+	// (Options.SizeOnly), not hashed. Included in FilesChecked.
+	FilesSizeOnly int
+}
+
+// Options tunes a verification run.
+type Options struct {
+	// SizeOnly, when non-nil, names files (by backup_manifest path)
+	// whose content is known to differ from the manifest's checksum by
+	// design — restore --db-exclude writes an excluded database's
+	// relation files as zero-filled sparse files of the original size.
+	// Such files are still required to exist with the recorded size;
+	// only the checksum comparison is skipped.
+	SizeOnly func(relPath string) bool
 }
 
 // Verify walks every entry in PG's backup_manifest JSON
@@ -145,16 +159,26 @@ type Result struct {
 // records a `verifybackup.skipped_no_manifest` event and
 // continues, since older backups can't supply this data.
 func Verify(ctx context.Context, manifestBytes []byte, dataDir string) (*Result, error) {
+	return VerifyWithOptions(ctx, manifestBytes, dataDir, Options{})
+}
+
+// VerifyWithOptions is Verify with Options.
+func VerifyWithOptions(ctx context.Context, manifestBytes []byte, dataDir string, opts Options) (*Result, error) {
 	if len(manifestBytes) == 0 {
 		return nil, ErrNoManifest
 	}
-	return VerifyReader(ctx, bytes.NewReader(manifestBytes), dataDir)
+	return VerifyReaderWithOptions(ctx, bytes.NewReader(manifestBytes), dataDir, opts)
 }
 
 // VerifyReader is Verify over a stream, so a backup_manifest that is
 // itself tens of GB (100 TB cluster) never has to be held in memory.
 // An empty stream returns ErrNoManifest.
 func VerifyReader(ctx context.Context, r io.Reader, dataDir string) (*Result, error) {
+	return VerifyReaderWithOptions(ctx, r, dataDir, Options{})
+}
+
+// VerifyReaderWithOptions is VerifyReader with Options.
+func VerifyReaderWithOptions(ctx context.Context, r io.Reader, dataDir string, opts Options) (*Result, error) {
 	br := bufio.NewReaderSize(r, 1<<20)
 	if _, err := br.Peek(1); err != nil {
 		if errors.Is(err, io.EOF) {
@@ -168,7 +192,7 @@ func VerifyReader(ctx context.Context, r io.Reader, dataDir string) (*Result, er
 	// at a time here; the checks and their order are otherwise unchanged.
 	res := &Result{}
 	algos := map[string]struct{}{}
-	if err := streamPGManifest(ctx, br, dataDir, res, algos); err != nil {
+	if err := streamPGManifest(ctx, br, dataDir, res, algos, opts); err != nil {
 		return res, err
 	}
 
@@ -203,7 +227,7 @@ func VerifyReader(ctx context.Context, r io.Reader, dataDir string) (*Result, er
 // verifying each against dataDir. Errors that json.Unmarshal used to raise
 // up front (malformed JSON, missing version, no files) are raised here as
 // soon as the stream reveals them.
-func streamPGManifest(ctx context.Context, doc io.Reader, dataDir string, res *Result, algos map[string]struct{}) error {
+func streamPGManifest(ctx context.Context, doc io.Reader, dataDir string, res *Result, algos map[string]struct{}, opts Options) error {
 	parseErr := func(err error) error {
 		return fmt.Errorf("verifybackup: parse PG backup_manifest JSON: %w", err)
 	}
@@ -249,7 +273,7 @@ func streamPGManifest(ctx context.Context, doc io.Reader, dataDir string, res *R
 				}
 				i := nfiles
 				nfiles++
-				if err := verifyOne(dataDir, &f, res); err != nil {
+				if err := verifyOne(dataDir, &f, res, opts); err != nil {
 					// Prefer the resolved (possibly hex-decoded) path in the
 					// error; fall back to whatever raw path field was set.
 					name := f.Path
@@ -289,7 +313,7 @@ func streamPGManifest(ctx context.Context, doc io.Reader, dataDir string, res *R
 
 // verifyOne stats + hashes one file, comparing against the
 // manifest entry.  Updates res counters in-place.
-func verifyOne(dataDir string, f *pgManifestFile, res *Result) error {
+func verifyOne(dataDir string, f *pgManifestFile, res *Result, opts Options) error {
 	relPath, err := f.resolvePath()
 	if err != nil {
 		return err
@@ -312,6 +336,10 @@ func verifyOne(dataDir string, f *pgManifestFile, res *Result) error {
 		return fmt.Errorf("size mismatch: on-disk %d, manifest %d", st.Size(), f.Size)
 	}
 	res.FilesChecked++
+	if opts.SizeOnly != nil && opts.SizeOnly(relPath) {
+		res.FilesSizeOnly++
+		return nil
+	}
 	res.BytesHashed += st.Size()
 
 	alg := strings.ToUpper(strings.TrimSpace(f.ChecksumAlgorithm))

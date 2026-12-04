@@ -57,6 +57,7 @@ func runRestoreControlPlane(cmd *cobra.Command, opts restoreOpts) error {
 	// a restore without one has been told something false.
 	if err := refuseUnsupportedControlPlaneFlags(cmd, "restore", map[string]string{
 		"require-threshold-attestation": "the agent has no threshold roster; verify the attestation locally first",
+		"start-check":                   "the cluster-start smoke test runs only in a local restore",
 		"verify-restore":                "the cluster-start smoke test runs only in a local restore",
 		"kms-config":                    "cloud-KMS settings come from the agent's own config (kms.providers)",
 		"chain-staging-root":            "chain staging lives on the agent host and is not remotely configurable",

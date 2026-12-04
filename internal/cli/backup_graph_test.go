@@ -272,7 +272,7 @@ func TestBackupGraph_TreeFormat(t *testing.T) {
 		[][]byte{[]byte("b")})
 
 	stdout, _, exit := runCLI(t, "backup", "graph", "db1",
-		"--repo", w.repoURL, "--format", "tree", "-o", "text")
+		"--repo", w.repoURL, "--layout", "tree")
 	if exit != int(output.ExitOK) {
 		t.Fatalf("exit = %d\n%s", exit, stdout)
 	}
@@ -296,7 +296,7 @@ func TestBackupGraph_DotFormat(t *testing.T) {
 		[][]byte{[]byte("a"), []byte("b")})
 
 	stdout, _, exit := runCLI(t, "backup", "graph", "db1",
-		"--repo", w.repoURL, "--format", "dot", "-o", "text")
+		"--repo", w.repoURL, "--layout", "dot")
 	if exit != int(output.ExitOK) {
 		t.Fatalf("exit = %d", exit)
 	}
@@ -322,7 +322,7 @@ func TestBackupGraph_MarkdownFormat(t *testing.T) {
 		[][]byte{[]byte("b")})
 
 	stdout, _, exit := runCLI(t, "backup", "graph", "db1",
-		"--repo", w.repoURL, "--format", "markdown", "-o", "text")
+		"--repo", w.repoURL, "-o", "markdown")
 	if exit != int(output.ExitOK) {
 		t.Fatalf("exit = %d", exit)
 	}
@@ -360,7 +360,7 @@ func TestBackupGraph_NoAnalysis(t *testing.T) {
 	}
 }
 
-// TestBackupGraph_IncludeTombstoned: --include-tombstoned surfaces
+// TestBackupGraph_IncludeTombstoned: --include-deleted surfaces
 // soft-deleted manifests.
 func TestBackupGraph_IncludeTombstoned(t *testing.T) {
 	w := newReadWorld(t)
@@ -390,13 +390,13 @@ func TestBackupGraph_IncludeTombstoned(t *testing.T) {
 
 	// With opt-in.
 	stdout, _, exit = runCLI(t, "backup", "graph", "db1",
-		"--repo", w.repoURL, "--include-tombstoned", "-o", "json")
+		"--repo", w.repoURL, "--include-deleted", "-o", "json")
 	if exit != int(output.ExitOK) {
 		t.Fatalf("exit = %d", exit)
 	}
 	bodyOf(t, stdout, &view)
 	if view.TotalNodes != 2 {
-		t.Errorf("include-tombstoned TotalNodes = %d, want 2", view.TotalNodes)
+		t.Errorf("include-deleted TotalNodes = %d, want 2", view.TotalNodes)
 	}
 }
 
@@ -418,13 +418,16 @@ func TestBackupGraph_DefaultText(t *testing.T) {
 func TestBackupGraph_HelpDiscoverable(t *testing.T) {
 	stdout, _, _ := runCLI(t, "backup", "graph", "--help")
 	for _, want := range []string{
-		"--format",
-		"--include-tombstoned",
+		"--layout",
+		"--include-deleted",
 		"--no-analysis",
 	} {
 		if !strings.Contains(stdout, want) {
 			t.Errorf("backup graph --help missing %q:\n%s", want, stdout)
 		}
+	}
+	if strings.Contains(stdout, "--include-tombstoned") {
+		t.Errorf("backup graph --help still shows the deprecated --include-tombstoned")
 	}
 	stdout, _, _ = runCLI(t, "backup", "--help")
 	if !strings.Contains(stdout, "graph") {
@@ -488,7 +491,7 @@ func TestBackupGraph_DOT_OrphansClustered(t *testing.T) {
 	orphanIncremental(t, w, "db1")
 
 	stdout, _, exit := runCLI(t, "backup", "graph", "db1",
-		"--repo", w.repoURL, "--format", "dot", "-o", "text")
+		"--repo", w.repoURL, "--layout", "dot")
 	if exit != int(output.ExitOK) {
 		t.Fatalf("exit = %d", exit)
 	}
@@ -516,3 +519,31 @@ func TestBackupGraph_RepoOpenError_Surfaced(t *testing.T) {
 // don't need them outside helpers — kept here to anchor.
 var _ = repo.SchemaRepo
 var _ = casdefault.New
+
+// TestBackupGraph_DeprecatedFormat: the old --format values still work
+// (dot/tree as --layout, markdown as -o markdown), and --layout only
+// takes tree | dot.
+func TestBackupGraph_DeprecatedFormat(t *testing.T) {
+	w := newReadWorld(t)
+	commitVerifiableBackup(t, w, "db1", 0, []byte("a"))
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"--format", "dot"}, "digraph"},
+		{[]string{"--format", "dot", "-o", "text"}, "digraph"},
+		{[]string{"--format", "markdown"}, "# "},
+	} {
+		stdout, stderr, exit := runCLI(t, append([]string{"backup", "graph", "db1", "--repo", w.repoURL}, tc.args...)...)
+		if exit != int(output.ExitOK) {
+			t.Fatalf("%v: exit = %d\n%s", tc.args, exit, stderr)
+		}
+		if !strings.Contains(stdout, tc.want) {
+			t.Errorf("%v: stdout missing %q:\n%s", tc.args, tc.want, stdout)
+		}
+	}
+	_, _, exit := runCLI(t, "backup", "graph", "db1", "--repo", w.repoURL, "--layout", "markdown")
+	if exit != int(output.ExitMisuse) {
+		t.Errorf("--layout markdown: exit = %d, want ExitMisuse", exit)
+	}
+}

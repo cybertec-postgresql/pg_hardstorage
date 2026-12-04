@@ -530,9 +530,9 @@ func newLlmExplainCmd() *cobra.Command {
 			})
 		},
 	}
-	c.Flags().StringVar(&provider, "provider", "", "LLM provider")
-	c.Flags().StringVar(&endpoint, "endpoint", "", "provider endpoint")
-	c.Flags().StringVar(&model, "model", "", "model id")
+	c.Flags().StringVar(&provider, "provider", "", "LLM provider override (default: env / config, else 'mock')")
+	c.Flags().StringVar(&endpoint, "endpoint", "", "provider endpoint override (e.g. http://127.0.0.1:11434 for Ollama)")
+	c.Flags().StringVar(&model, "model", "", "model id override (provider-specific)")
 	return c
 }
 
@@ -641,6 +641,7 @@ func runLlmAsk(cmd *cobra.Command, opts llmAskOptions) error {
 		})
 	}
 	body.CommandWarnings = reply.CommandWarnings
+	body.ToolBudgetExhausted = reply.ToolBudgetExhausted
 	return d.Result(output.NewResult(cmd.CommandPath()).WithBody(body))
 }
 
@@ -1283,11 +1284,14 @@ type llmAskBody struct {
 	Answer          string                `json:"answer"`
 	ToolCalls       []llmToolCallBody     `json:"tool_calls,omitempty"`
 	CommandWarnings []chat.CommandWarning `json:"command_warnings,omitempty"`
-	Usage           *llmprovider.Usage    `json:"usage,omitempty"`
-	StartedAt       time.Time             `json:"started_at"`
-	StoppedAt       time.Time             `json:"stopped_at"`
-	DurationMS      int64                 `json:"duration_ms"`
-	Disclaimer      string                `json:"disclaimer"`
+	// ToolBudgetExhausted: the model used every allowed tool call and
+	// the answer came from a final call without tools.
+	ToolBudgetExhausted bool               `json:"tool_budget_exhausted,omitempty"`
+	Usage               *llmprovider.Usage `json:"usage,omitempty"`
+	StartedAt           time.Time          `json:"started_at"`
+	StoppedAt           time.Time          `json:"stopped_at"`
+	DurationMS          int64              `json:"duration_ms"`
+	Disclaimer          string             `json:"disclaimer"`
 }
 
 // llmToolCallBody summarises one tool invocation.  We surface
@@ -1309,6 +1313,9 @@ func (b llmAskBody) WriteText(w io.Writer) error {
 	fmt.Fprintln(bw, "[AI assistant — verify every suggestion before running]")
 	fmt.Fprintf(bw, "skill: %s v%s · provider: %s\n\n", b.Skill, b.SkillVersion, b.Provider)
 	fmt.Fprintln(bw, b.Answer)
+	if b.ToolBudgetExhausted {
+		fmt.Fprintln(bw, "\n(The assistant used all its tool calls; this answer rests on the lookups it made before that.)")
+	}
 	if len(b.ToolCalls) > 0 {
 		fmt.Fprintf(bw, "\nTools consulted (%d):\n", len(b.ToolCalls))
 		for _, tc := range b.ToolCalls {

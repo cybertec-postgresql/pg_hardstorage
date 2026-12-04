@@ -54,6 +54,11 @@ func (g *retentionGate) leave() {
 // quiesce holds new operations and waits up to timeout for in-flight
 // ones to finish. On success the window is open (resume closes it); on
 // timeout or ctx end it is closed again and quiesce returns false.
+// timeout < 0 waits without a bound — for a fleet whose backups can
+// outlast any fixed bound (a 10 GB backup on a saturated single-disk
+// host runs 30+ minutes), a window that always defers after 10 m is
+// a run that never gc's; the window simply runs longer, and the gate
+// still ends at the run deadline.
 func (g *retentionGate) quiesce(ctx context.Context, timeout time.Duration) bool {
 	// The timer itself decides the timeout: it sets timedOut under the
 	// lock and wakes the waiter. Re-reading the clock against a deadline
@@ -61,13 +66,18 @@ func (g *retentionGate) quiesce(ctx context.Context, timeout time.Duration) bool
 	// see "not yet" and wait again with no timer left to wake it — so a
 	// busy fleet stalled the window until something else broadcast.
 	timedOut := false
-	t := time.AfterFunc(timeout, func() {
-		g.mu.Lock()
-		timedOut = true
-		g.cond.Broadcast()
-		g.mu.Unlock()
-	})
-	defer t.Stop()
+	var t *time.Timer
+	if timeout >= 0 {
+		t = time.AfterFunc(timeout, func() {
+			g.mu.Lock()
+			timedOut = true
+			g.cond.Broadcast()
+			g.mu.Unlock()
+		})
+	}
+	if t != nil {
+		defer t.Stop()
+	}
 	stop := context.AfterFunc(ctx, g.wake)
 	defer stop()
 
