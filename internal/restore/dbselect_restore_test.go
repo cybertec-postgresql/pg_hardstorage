@@ -12,7 +12,6 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"syscall"
 	"testing"
 	"time"
 
@@ -137,9 +136,8 @@ func assertZeroed(t *testing.T, target, rel string, size int) {
 	if len(b) != size || !bytes.Equal(b, make([]byte, size)) {
 		t.Errorf("%s: %d bytes, zeroed=%v; want %d zero bytes", rel, len(b), bytes.Equal(b, make([]byte, len(b))), size)
 	}
-	var st syscall.Stat_t
-	if err := syscall.Stat(p, &st); err == nil && st.Blocks != 0 {
-		t.Errorf("%s: %d blocks allocated, want a sparse file", rel, st.Blocks)
+	if n, ok := allocatedBlocks(p); ok && n != 0 {
+		t.Errorf("%s: %d blocks allocated, want a sparse file", rel, n)
 	}
 }
 

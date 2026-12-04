@@ -2,7 +2,7 @@ module github.com/cybertec-postgresql/pg_hardstorage
 
 go 1.26.0
 
-toolchain go1.26.10
+toolchain go1.26.11
 
 require (
 	cloud.google.com/go/kms v1.30.0

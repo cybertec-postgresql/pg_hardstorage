@@ -221,6 +221,11 @@ release writes and the other way round.
   pages no longer claim defences the code does not have (a cgroup
   self-limit, `mlock`, a supervisor, panic capture).
 
+### Security
+
+- Built with Go 1.26.11, which fixes GO-2026-6859 in `net/http`. Every
+  pin (`go.mod`, CI, `.deb`/`.rpm` builders) is 1.26.11.
+
 ### Dependencies
 
 - `go.opentelemetry.io/otel` and `otel/sdk` 1.47.0 (`otel/trace` was
