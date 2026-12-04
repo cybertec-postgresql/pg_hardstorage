@@ -43,6 +43,10 @@ import (
 // os.Rename calls need no parent fsync. Keep this list short and
 // justified.
 var renameDirSyncExempt = map[string]string{
+	// renameReplace is os.Rename with a per-OS retry; its caller in
+	// fs.go fsyncs the parent directory.
+	"internal/plugin/storage/fs/rename_other.go":   "thin os.Rename wrapper; the caller syncs the parent",
+	"internal/plugin/storage/fs/rename_windows.go": "thin os.Rename wrapper; the caller syncs the parent",
 	// Test-support only: builds deliberately-corrupt repo fixtures in
 	// a t.TempDir. Nothing here has to survive a reboot.
 	"internal/testkit/runner/corrupt_repo.go": "test fixture builder; durability is not a property under test",
