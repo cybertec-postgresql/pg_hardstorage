@@ -79,11 +79,11 @@ jobs:
               export DEBIAN_FRONTEND=noninteractive
               apt-get update -qq
               apt-get install -y -qq piuparts debootstrap ca-certificates
-              for deb in /debs/*.deb; do
-                echo "=== piuparts $deb ==="
-                piuparts --no-eatmydata --warn-on-leftovers-after-purge "$deb" 2>&1 | tail -100
-                test "${PIPESTATUS[0]}" -eq 0
-              done'
+              # One run for every .deb the source package builds: the
+              # compat packages depend on pg-hardstorage at the same
+              # version, so piuparts has to see them together.
+              piuparts --no-eatmydata --warn-on-leftovers-after-purge /debs/*.deb 2>&1 | tail -100
+              test "${PIPESTATUS[0]}" -eq 0'
 
   reprotest:
     # reprotest builds the package twice in deliberately-
