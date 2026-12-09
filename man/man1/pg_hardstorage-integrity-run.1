@@ -18,10 +18,6 @@ Execute one continuous-attestation run; sign + persist; exit 9 on issues
 
 .SH OPTIONS
 .PP
-\fB--count\fP=0
-	sample chunk count (only valid with --strategy content-sample)
-
-.PP
 \fB--deployment\fP=""
 	scope to one deployment (default: every deployment)
 
@@ -34,12 +30,16 @@ Execute one continuous-attestation run; sign + persist; exit 9 on issues
 	operator note recorded with the run (e.g. 'weekly cron')
 
 .PP
-\fB--percent\fP=0
-	sample percent (0..100; only valid with --strategy content-sample)
-
-.PP
 \fB--repo\fP=""
 	repository URL (required)
+
+.PP
+\fB--sample-count\fP=0
+	number of chunks to sample (only valid with --strategy content-sample)
+
+.PP
+\fB--sample-percent\fP=0
+	percent of chunks to sample (0..100; only valid with --strategy content-sample)
 
 .PP
 \fB--seed\fP=0
@@ -64,14 +64,6 @@ Execute one continuous-attestation run; sign + persist; exit 9 on issues
 	path to config file (default: XDG/FHS lookup)
 
 .PP
-\fB--cpu-profile\fP=""
-	write a pprof CPU profile to this path for the duration of the command (\fBgo tool pprof <path>\fR to analyse). Off when empty.
-
-.PP
-\fB--mem-profile\fP=""
-	write a pprof heap profile to this path at command exit. Off when empty.
-
-.PP
 \fB--no-color\fP[=false]
 	disable ANSI color in text output
 
@@ -84,20 +76,12 @@ Execute one continuous-attestation run; sign + persist; exit 9 on issues
 	OpenTelemetry OTLP/HTTP endpoint (e.g. http://otel-collector:4318); empty disables tracing
 
 .PP
-\fB--otel-stdout\fP[=false]
-	also export OpenTelemetry traces to stderr (useful for dev)
-
-.PP
 \fB-o\fP, \fB--output\fP=""
 	output format: text|json|ndjson|yaml|template|csv|markdown|html|tap|junit|pdf (default: text on TTY, json off-TTY)
 
 .PP
-\fB--profile-port\fP=0
-	if non-zero, expose net/http/pprof on 127.0.0.1: for live profiling of long-running commands (e.g. \fBgo tool pprof http://127.0.0.1:6060/debug/pprof/profile?seconds=30\fR). Off when zero.
-
-.PP
 \fB-q\fP, \fB--quiet\fP[=false]
-	suppress non-essential output
+	print only warnings, errors and the result: progress and informational events are not shown (sinks and the audit log still get them)
 
 .PP
 \fB--template\fP=""

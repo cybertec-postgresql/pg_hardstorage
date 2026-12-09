@@ -132,6 +132,7 @@ that cannot complete never reads as clean.`,
 	_ = c.MarkFlagRequired("new-kek-file")
 	c.Flags().BoolVar(&apply, "apply", false,
 		"actually rewrite the manifests (default: dry-run)")
+	explicitDryRunFlag(c)
 	return c
 }
 

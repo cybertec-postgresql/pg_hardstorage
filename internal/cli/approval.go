@@ -150,7 +150,7 @@ func runApprovalPurgeExpired(cmd *cobra.Command, repoURL string, dryRun, yes boo
 					"op":         string(r.Op),
 					"target":     r.Target,
 					"initiator":  r.Initiator,
-					"expires_at": r.ExpiresAt.Format(time.RFC3339),
+					"expires_at": r.ExpiresAt.UTC().Format(time.RFC3339),
 				},
 			})
 		}
@@ -193,7 +193,7 @@ func newApprovalRequestCmd() *cobra.Command {
 		"target the destructive op will act on, exactly as that command names it (backup ID, repo URL, keyring dir) (required)")
 	_ = c.MarkFlagRequired("target")
 	c.Flags().StringVar(&reason, "reason", "", "free-form reason for the destructive op")
-	c.Flags().StringVar(&tenant, "tenant", "", "tenant scope")
+	c.Flags().StringVar(&tenant, "tenant", "", "tenant the request is scoped to (recorded on the request)")
 	c.Flags().IntVar(&threshold, "threshold", 2,
 		"number of distinct approvals required (≥ 1, and ≥ the operator minimum "+approval.EnvMinThreshold+", default 2)")
 	DurationDaysVar(c.Flags(), &ttl, "ttl", 24*time.Hour, "how long this request stays approvable")
@@ -266,7 +266,7 @@ func runApprovalRequest(cmd *cobra.Command, repoURL, op, target, reason, tenant 
 			"reason":         req.Reason,
 			"threshold":      req.Threshold,
 			"approver_count": len(req.ApproverKeys),
-			"expires_at":     req.ExpiresAt.Format(time.RFC3339),
+			"expires_at":     req.ExpiresAt.UTC().Format(time.RFC3339),
 		},
 	}
 	if err := audit.NewStoreWithRetention(sp, repoMeta.WORM).Append(cmd.Context(), auditEv); err != nil {
@@ -482,9 +482,9 @@ func newApprovalListCmd() *cobra.Command {
 	}
 	c.Flags().StringVar(&repoURL, "repo", "", "repository URL (required)")
 	_ = c.MarkFlagRequired("repo")
-	c.Flags().StringVar(&opF, "op", "", "filter by op")
+	c.Flags().StringVar(&opF, "op", "", "only requests for this namespaced op (e.g. backup.delete, kms.shred)")
 	c.Flags().StringVar(&statusF, "status", "", "filter by status: pending|approved|expired|revoked")
-	c.Flags().StringVar(&tenantF, "tenant", "", "filter by tenant")
+	c.Flags().StringVar(&tenantF, "tenant", "", "only requests recorded for this tenant (exact match)")
 	return c
 }
 
@@ -548,7 +548,7 @@ func newApprovalRevokeCmd() *cobra.Command {
 	c.Flags().StringVar(&repoURL, "repo", "", "repository URL (required)")
 	_ = c.MarkFlagRequired("repo")
 	c.Flags().StringVar(&by, "by", "", "operator-readable revoker ID (lands in audit chain)")
-	c.Flags().StringVar(&reason, "reason", "", "free-form reason")
+	c.Flags().StringVar(&reason, "reason", "", "free-form reason for the revocation (lands in the audit chain)")
 	return c
 }
 
@@ -670,7 +670,7 @@ func (b approvalRequestBody) WriteText(w io.Writer) error {
 		fmt.Fprintf(bw, "  Target:    %s\n", b.Target)
 	}
 	fmt.Fprintf(bw, "  Threshold: %d of %d allowlisted approvers\n", b.Threshold, b.ApproverKeys)
-	fmt.Fprintf(bw, "  Expires:   %s\n", b.ExpiresAt.Format(time.RFC3339))
+	fmt.Fprintf(bw, "  Expires:   %s\n", b.ExpiresAt.UTC().Format(time.RFC3339))
 	fmt.Fprintf(bw, "  Approve:   pg_hardstorage approval approve %s --repo <url>\n", b.ID)
 	_, err := io.WriteString(w, strings.TrimRight(bw.String(), "\n"))
 	return err
@@ -757,9 +757,9 @@ func (b approvalStatusBody) WriteText(w io.Writer) error {
 		fmt.Fprintf(bw, "  Reason:       %s\n", b.Reason)
 	}
 	fmt.Fprintf(bw, "  Status:       %s (%d/%d approvals)\n", b.Status, b.ApprovalCount, b.Threshold)
-	fmt.Fprintf(bw, "  Expires:      %s\n", b.ExpiresAt.Format(time.RFC3339))
+	fmt.Fprintf(bw, "  Expires:      %s\n", b.ExpiresAt.UTC().Format(time.RFC3339))
 	if b.ConsumedAt != nil {
-		fmt.Fprintf(bw, "  Redeemed:     %s (single-use; cannot authorise another op)\n", b.ConsumedAt.Format(time.RFC3339))
+		fmt.Fprintf(bw, "  Redeemed:     %s (single-use; cannot authorise another op)\n", b.ConsumedAt.UTC().Format(time.RFC3339))
 	}
 	if len(b.Approvals) > 0 {
 		fmt.Fprintf(bw, "  Approvals:\n")
@@ -769,7 +769,7 @@ func (b approvalStatusBody) WriteText(w io.Writer) error {
 			if id == "" {
 				id = shortFingerprint(a.KeyFingerprint)
 			}
-			fmt.Fprintf(tw, "    %s\t%s\t%s\n", a.At.Format(time.RFC3339), id, a.Reason)
+			fmt.Fprintf(tw, "    %s\t%s\t%s\n", a.At.UTC().Format(time.RFC3339), id, a.Reason)
 		}
 		tw.Flush()
 	}
@@ -804,7 +804,7 @@ func (b approvalListBody) WriteText(w io.Writer) error {
 	for _, r := range b.Requests {
 		fmt.Fprintf(tw, "%s\t%s\t%s\t%d/%d\t%s\t%s\n",
 			r.ID, r.Op, r.Status, r.ApprovalCount, r.Threshold,
-			r.ExpiresAt.Format(time.RFC3339), r.Target)
+			r.ExpiresAt.UTC().Format(time.RFC3339), r.Target)
 	}
 	tw.Flush()
 	_, err := io.WriteString(w, strings.TrimRight(bw.String(), "\n"))
@@ -823,7 +823,7 @@ func (b approvalRevokeBody) WriteText(w io.Writer) error {
 	bw := &strings.Builder{}
 	fmt.Fprintf(bw, "✓ approval %s revoked\n", b.ID)
 	fmt.Fprintf(bw, "  Op:        %s\n", b.Op)
-	fmt.Fprintf(bw, "  Revoked:   %s\n", b.RevokedAt.Format(time.RFC3339))
+	fmt.Fprintf(bw, "  Revoked:   %s\n", b.RevokedAt.UTC().Format(time.RFC3339))
 	if b.RevokedBy != "" {
 		fmt.Fprintf(bw, "  By:        %s\n", b.RevokedBy)
 	}

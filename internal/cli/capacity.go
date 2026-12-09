@@ -105,8 +105,8 @@ func (b capacityReportBody) MarshalJSON() ([]byte, error) {
 func (b capacityReportBody) WriteText(w io.Writer) error {
 	bw := &strings.Builder{}
 	fmt.Fprintf(bw, "capacity report — %s\n", b.RepoURL)
-	fmt.Fprintf(bw, "  Generated:    %s\n", b.GeneratedAt.Format(time.RFC3339))
-	fmt.Fprintf(bw, "  Horizon:      %s (at %s)\n", b.Horizon, b.HorizonAt.Format(time.RFC3339))
+	fmt.Fprintf(bw, "  Generated:    %s\n", b.GeneratedAt.UTC().Format(time.RFC3339))
+	fmt.Fprintf(bw, "  Horizon:      %s (at %s)\n", b.Horizon, b.HorizonAt.UTC().Format(time.RFC3339))
 	fmt.Fprintf(bw, "  Confidence:   %s\n", b.Confidence)
 	if b.Note != "" {
 		fmt.Fprintf(bw, "  Note:         %s\n", b.Note)

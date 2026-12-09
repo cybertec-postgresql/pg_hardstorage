@@ -6,7 +6,7 @@
 #   * L1 — Manifest.Validate runs at restore start
 #   * L2 — in-process pg_verifybackup runs after files materialise
 #   * L3 — postverify cluster-start smoke test runs after recovery
-#   * L4 — pg_dumpall round-trip when --verify-restore=dump
+#   * L4 — pg_dumpall round-trip when --start-check=dump
 #   * L7 — assert_restored_match (strict) byte-equal against live
 #
 # A regression in any of L1-L7 fails this scenario in <2 minutes.

@@ -233,9 +233,9 @@ toolkit.
   what catches misuse.
 - An attacker who compromises the agent process at runtime — they
   see the cleartext BDEK in memory while a backup is in flight.
-  This is what mlock'd buffers, panic-capture, and the crash-only
-  design are about: keep the window short and the evidence
-  visible.
+  The crash-only design keeps that window short. Key buffers are
+  not `mlock`ed, so disable swap or use encrypted swap on agent
+  hosts if a swapped-out key is in your threat model.
 - Quantum cryptanalysis.  AES-256 is widely believed to retain
   ~128 bits of post-quantum security; we will revisit if NIST PQC
   standardisation says otherwise.

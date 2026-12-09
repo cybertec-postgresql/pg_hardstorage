@@ -48,12 +48,21 @@ func newBackupDeleteCmd() *cobra.Command {
 		yes             bool
 	)
 	c := &cobra.Command{
-		Use:   "delete <deployment> <backup-id>",
-		Short: "Soft-delete a specific backup (chunks reclaimed by next repo gc)",
-		Long: `delete tombstones the named backup. The manifest body and
-chunks remain on disk until the next ` + "`" + `repo gc --apply` + "`" + ` cycle
-clears unreferenced chunks; this split is deliberate so an operator
-who deletes the wrong backup has time to recover.
+		Use:   "delete <deployment> <backup-id> [<backup-id>...]",
+		Short: "Soft-delete one or more backups (chunks reclaimed by next repo gc)",
+		Long: `delete tombstones the named backup(s). The backup disappears from
+` + "`" + `list` + "`" + ` at once; its manifest and chunks remain on disk until the
+tombstone is older than the GC grace (--tombstone-grace, 24h by default),
+after which ` + "`" + `repo gc --apply` + "`" + ` reclaims the unshared chunks; it
+removes the manifest itself after --deleted-manifest-retention (7 days
+by default). The split is deliberate: an operator who deletes the wrong
+backup has the grace window to ` + "`" + `backup undelete` + "`" + ` it.
+
+Several backup IDs may be given; they are deleted together, with one
+chain-protection check for the whole set (a parent may be deleted with
+its incremental children in the same call). If any of them cannot be
+deleted — on legal hold, or a live incremental outside the set descends
+from it — none is.
 
 If the backup has live incremental descendants the delete refuses
 (chain-protection: tombstoning an anchor would leave its children
@@ -69,9 +78,24 @@ must be ` + "`" + `backup.delete` + "`" + ` and Target must be the backup ID.
 For automated deletion driven by retention policy, use
 ` + "`" + `pg_hardstorage rotate` + "`" + ` instead — it derives a structured
 soft-delete plan from the configured policy.`,
-		Args:         cobra.ExactArgs(2),
+		Args:         cobra.MinimumNArgs(2),
 		SilenceUsage: true,
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if len(args) > 2 {
+				if !yes {
+					return output.NewError("aborted.confirmation_required",
+						fmt.Sprintf("backup delete: refusing to tombstone %d backups of %s without --yes", len(args)-1, args[0])).
+						WithSuggestion(&output.Suggestion{
+							Human: "re-run with --yes to confirm; the backups stay recoverable via `backup undelete` until their tombstones age past the gc grace",
+						})
+				}
+				if requireApproval != "" || cascade {
+					return output.NewError("usage.conflicting_flags",
+						"backup delete: --require-approval and --cascade take a single backup ID").
+						Wrap(output.ErrUsage)
+				}
+				return runBackupDeleteMany(cmd, args[0], args[1:], repoURL, reason)
+			}
 			// Confirmation gate: the most destructive verb in the CLI
 			// must not be WEAKER-guarded than the config-only
 			// `deployment remove` (which refuses without --yes). An
@@ -273,7 +297,7 @@ func runBackupDelete(cmd *cobra.Command, deployment, backupID, repoURL, reason, 
 		"reason":     tombstoneReason,
 		"pg_version": m.PGVersion,
 		"timeline":   m.Timeline,
-		"started_at": m.StartedAt.Format(time.RFC3339),
+		"started_at": m.StartedAt.UTC().Format(time.RFC3339),
 	}
 	if gateReq != nil {
 		body["approval_id"] = gateReq.ID
@@ -360,7 +384,7 @@ func (b backupDeleteBody) WriteText(w io.Writer) error {
 		if b.ApprovalID != "" {
 			fmt.Fprintf(bw, "  Approval: %s\n", b.ApprovalID)
 		}
-		fmt.Fprintf(bw, "  Note:     chunks reclaimed by next `repo gc --apply` cycle")
+		fmt.Fprintf(bw, "  Note:     `repo gc --apply` reclaims the chunks once the tombstone is older than the gc grace (24h by default) and removes the manifest after 7 days (--deleted-manifest-retention)")
 		_, err := io.WriteString(w, bw.String())
 		return err
 	}
@@ -371,7 +395,141 @@ func (b backupDeleteBody) WriteText(w io.Writer) error {
 	if b.ApprovalID != "" {
 		fmt.Fprintf(bw, "  Approval: %s\n", b.ApprovalID)
 	}
-	fmt.Fprintf(bw, "  Note:     chunks reclaimed by next `repo gc --apply` cycle")
+	fmt.Fprintf(bw, "  Note:     `repo gc --apply` reclaims the chunks once the tombstone is older than the gc grace (24h by default) and removes the manifest after 7 days (--deleted-manifest-retention)")
+	_, err := io.WriteString(w, bw.String())
+	return err
+}
+
+// runBackupDeleteMany tombstones several backups of one deployment in a
+// single SoftDeleteBatch: one chain-protection scan for the whole set,
+// all or nothing on a hold or chain refusal (#102).
+func runBackupDeleteMany(cmd *cobra.Command, deployment string, ids []string, repoURL, reason string) error {
+	d := DispatcherFrom(cmd)
+	repoMeta, sp, err := openRepo(cmd.Context(), repoURL)
+	if err != nil {
+		return err
+	}
+	defer sp.Close()
+	if err := assertRepoWritable(cmd.Context(), sp, "backup delete"); err != nil {
+		return err
+	}
+	_, verifier, err := loadExistingKeypair("backup delete")
+	if err != nil {
+		return err
+	}
+	store := backup.NewManifestStore(sp)
+
+	// Every ID must exist (and verify) before anything is tombstoned, so
+	// a typo fails the call instead of deleting the rest.
+	seen := map[string]bool{}
+	var live, already []string
+	manifests := map[string]*backup.Manifest{}
+	for _, id := range ids {
+		if seen[id] {
+			continue
+		}
+		seen[id] = true
+		m, err := store.ReadAuto(cmd.Context(), deployment, id, verifier)
+		switch {
+		case err == nil:
+			live = append(live, id)
+			manifests[id] = m
+		case errors.Is(err, backup.ErrTombstoned):
+			already = append(already, id)
+		case errors.Is(err, storage.ErrNotFound):
+			return output.NewError("notfound.backup",
+				fmt.Sprintf("backup delete: %s/%s not found (nothing was deleted)", deployment, id)).Wrap(err)
+		default:
+			return output.NewError("backup.delete.read_failed",
+				fmt.Sprintf("backup delete: read manifest %s: %v (nothing was deleted)", id, err)).Wrap(err)
+		}
+	}
+
+	tombstoneReason := reason
+	if tombstoneReason == "" {
+		tombstoneReason = "operator-initiated"
+	}
+	deleted, err := store.SoftDeleteBatch(cmd.Context(), deployment, live, "manual", tombstoneReason)
+	if err != nil {
+		var heldErr *backup.ManifestHeldError
+		if errors.As(err, &heldErr) {
+			return output.NewError("conflict.manifest_held",
+				fmt.Sprintf("backup delete: %s/%s is on legal hold (holder=%s); nothing was deleted",
+					deployment, heldErr.BackupID, heldErr.Holder)).
+				WithSuggestion(&output.Suggestion{
+					Human:   "release the hold via `backup hold remove` if it no longer applies, or leave that backup out",
+					Command: "pg_hardstorage backup hold remove " + deployment + " " + heldErr.BackupID + " --repo " + repoURL,
+				}).Wrap(err)
+		}
+		var chErr *backup.ChainHasLiveDescendantsError
+		if errors.As(err, &chErr) {
+			return output.NewError("conflict.chain_has_live_descendants",
+				fmt.Sprintf("backup delete: %s/%s has live incremental descendant(s) outside this set: %s; nothing was deleted",
+					chErr.Deployment, chErr.BackupID, strings.Join(chErr.Descendants, ", "))).
+				WithSuggestion(&output.Suggestion{
+					Human: "add the descendants to the same call, or delete that chain with --cascade",
+				}).Wrap(err)
+		}
+		return output.NewError("backup.delete.tombstone_failed",
+			fmt.Sprintf("backup delete: %v (tombstoned before the failure: %s)", err, strings.Join(deleted, ", "))).Wrap(err)
+	}
+
+	for _, id := range deleted {
+		m := manifests[id]
+		audit.NewStoreWithRetention(sp, repoMeta.WORM).AppendOrLog(cmd.Context(), &audit.Event{
+			Action: "backup.delete",
+			Tenant: m.Tenant,
+			Subject: audit.Subject{
+				Deployment: deployment,
+				BackupID:   id,
+				Tenant:     m.Tenant,
+				Repo:       repoURL,
+			},
+			Timestamp: time.Now().UTC(),
+			Body: map[string]any{
+				"deployment": deployment,
+				"backup_id":  id,
+				"reason":     tombstoneReason,
+				"pg_version": m.PGVersion,
+				"timeline":   m.Timeline,
+				"started_at": m.StartedAt.UTC().Format(time.RFC3339),
+				"batch":      len(deleted),
+			},
+		})
+	}
+	if deleted == nil {
+		deleted = []string{}
+	}
+	return d.Result(output.NewResult(cmd.CommandPath()).WithBody(backupDeleteManyBody{
+		Deployment:     deployment,
+		Deleted:        deleted,
+		AlreadyDeleted: already,
+		Reason:         tombstoneReason,
+	}))
+}
+
+// backupDeleteManyBody is the result of a multi-ID `backup delete`.
+type backupDeleteManyBody struct {
+	Deployment     string   `json:"deployment"`
+	Deleted        []string `json:"deleted"`
+	AlreadyDeleted []string `json:"already_deleted,omitempty"`
+	Reason         string   `json:"reason,omitempty"`
+}
+
+// WriteText renders the multi-ID delete result.
+func (b backupDeleteManyBody) WriteText(w io.Writer) error {
+	bw := &strings.Builder{}
+	fmt.Fprintf(bw, "✓ %d backup(s) of %s tombstoned\n", len(b.Deleted), b.Deployment)
+	for _, id := range b.Deleted {
+		fmt.Fprintf(bw, "  - %s\n", id)
+	}
+	for _, id := range b.AlreadyDeleted {
+		fmt.Fprintf(bw, "  - %s (already tombstoned)\n", id)
+	}
+	if b.Reason != "" {
+		fmt.Fprintf(bw, "  Reason:   %s\n", b.Reason)
+	}
+	fmt.Fprintf(bw, "  Note:     `repo gc --apply` reclaims the chunks once the tombstones are older than the gc grace (24h by default) and removes the manifests after 7 days (--deleted-manifest-retention)")
 	_, err := io.WriteString(w, bw.String())
 	return err
 }

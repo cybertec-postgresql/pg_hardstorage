@@ -997,6 +997,9 @@ func (ms *ManifestStore) List(ctx context.Context, deployment string, verifier *
 type ManifestEntry struct {
 	Manifest   *Manifest
 	Tombstoned bool
+	// Key is the storage key the manifest was read from. Set by the
+	// streaming listers, also on an entry yielded with an error.
+	Key string
 }
 
 // ListIncludingTombstoned is the variant of List that surfaces
@@ -1671,8 +1674,13 @@ func (ms *ManifestStore) Undelete(ctx context.Context, deployment, backupID stri
 		return false, fmt.Errorf("backup: Undelete: tombstone check: %w", err)
 	}
 	if !dead {
-		// Already live. Idempotent no-op — nothing to resurrect, so
-		// no restorability check needed.
+		// Already live — an idempotent no-op — unless there is no
+		// manifest at all: never written, or removed by `repo gc` once
+		// its tombstone passed the grace (#102). Answering "already
+		// live" there would tell the operator a purged backup is back.
+		if err := ms.requireManifest(ctx, deployment, backupID); err != nil {
+			return false, fmt.Errorf("backup: Undelete: %w", err)
+		}
 		return false, nil
 	}
 	// Read the still-tombstoned body without signature verification
@@ -1892,9 +1900,30 @@ func (ms *ManifestStore) UndeleteForce(ctx context.Context, deployment, backupID
 		return false, fmt.Errorf("backup: UndeleteForce: tombstone check: %w", err)
 	}
 	if !dead {
+		if err := ms.requireManifest(ctx, deployment, backupID); err != nil {
+			return false, fmt.Errorf("backup: UndeleteForce: %w", err)
+		}
 		return false, nil
 	}
 	return ms.removeTombstone(ctx, deployment, backupID)
+}
+
+// requireManifest returns an error wrapping storage.ErrNotFound when
+// neither the primary manifest nor its replica exists.
+func (ms *ManifestStore) requireManifest(ctx context.Context, deployment, backupID string) error {
+	_, err := ms.sp.Stat(ctx, PrimaryPath(deployment, backupID))
+	if err == nil {
+		return nil
+	}
+	if !errors.Is(err, storage.ErrNotFound) {
+		return fmt.Errorf("stat manifest %s/%s: %w", deployment, backupID, err)
+	}
+	if _, rerr := ms.sp.Stat(ctx, ReplicaPath(backupID)); rerr == nil {
+		return nil
+	} else if !errors.Is(rerr, storage.ErrNotFound) {
+		return fmt.Errorf("stat replica %s: %w", backupID, rerr)
+	}
+	return fmt.Errorf("no manifest for %s/%s: %w", deployment, backupID, storage.ErrNotFound)
 }
 
 // backupIsLive reports whether deployment/backupID has a committed,
@@ -1929,10 +1958,10 @@ func (ms *ManifestStore) backupIsLive(ctx context.Context, deployment, backupID 
 func (ms *ManifestStore) readManifestUnverified(ctx context.Context, deployment, backupID string) (*Manifest, error) {
 	// Streamed: only the header is held, so this works on a manifest too
 	// large for memory. Callers that need the files use m.EachFile.
-	if m, err := ms.streamHeader(ctx, PrimaryPath(deployment, backupID), StreamOptions{}); err == nil {
+	if m, err := ms.streamHeader(ctx, PrimaryPath(deployment, backupID), StreamOptions{}, nil); err == nil {
 		return m, nil
 	}
-	return ms.streamHeader(ctx, ReplicaPath(backupID), StreamOptions{})
+	return ms.streamHeader(ctx, ReplicaPath(backupID), StreamOptions{}, nil)
 }
 
 // EnsureReplica guarantees the redundant replica copy of a committed

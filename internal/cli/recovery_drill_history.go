@@ -62,9 +62,11 @@ Filtering:
   --reverse                     newest-first ordering
 
 Output:
-  --format json     (default) — JSON body, the v1 contract
-  --format markdown — forensics-grade GFM rendering with the
-                      trend table + per-entry table
+  -o text      compact summary (the default on a terminal).
+  -o json      JSON body, the v1 contract (the default off a terminal).
+  -o markdown  forensics-grade GFM Markdown report with the
+               trend table + per-entry table
+               (e.g. -o markdown > report.md).
   --summarize       suppress the per-entry slice; just the
                     summary rollup (cheaper output for
                     dashboards)
@@ -107,8 +109,7 @@ repos.`,
 		"upper-bound on generated_at (RFC3339)")
 	c.Flags().IntVar(&limit, "limit", 0, "cap returned entries (0 = all)")
 	c.Flags().BoolVar(&reverse, "reverse", true, "newest-first ordering (default: true)")
-	c.Flags().StringVar(&format, "format", "json",
-		"output format: json | markdown")
+	deprecatedReportFormatFlag(c.Flags(), &format)
 	c.Flags().BoolVar(&summarize, "summarize", false,
 		"suppress the per-entry slice; just the summary rollup")
 	return c
@@ -241,6 +242,12 @@ func (b drillHistoryBody) MarshalJSON() ([]byte, error) {
 	return stdjson.Marshal(alias(b))
 }
 
+// WriteMarkdown renders the full Markdown report; the markdown renderer
+// uses it for `-o markdown`.
+func (b drillHistoryBody) WriteMarkdown(w io.Writer) error {
+	return writeDrillHistoryMarkdown(w, b)
+}
+
 // WriteText renders the drill history to w, choosing markdown when format is
 // "markdown" and the compact summary otherwise.
 func (b drillHistoryBody) WriteText(w io.Writer) error {
@@ -296,7 +303,7 @@ func writeDrillHistoryMarkdown(w io.Writer, b drillHistoryBody) error {
 				s.RTOMinSeconds, s.RTOMedianSeconds, s.RTOMeanSeconds, s.RTOMaxSeconds)
 		}
 		if !s.LatestAt.IsZero() {
-			fmt.Fprintf(bw, "| Latest run | %s |\n", s.LatestAt.Format(time.RFC3339))
+			fmt.Fprintf(bw, "| Latest run | %s |\n", s.LatestAt.UTC().Format(time.RFC3339))
 			fmt.Fprintf(bw, "| Latest verdict | %s |\n", s.LatestVerdict)
 			if s.LatestRTO > 0 {
 				fmt.Fprintf(bw, "| Latest RTO actual | %ds |\n", s.LatestRTO)
@@ -333,7 +340,7 @@ func writeDrillHistoryMarkdown(w io.Writer, b drillHistoryBody) error {
 					issues = fmt.Sprintf("%d (crit %d)", e.IssueCount, e.CriticalCount)
 				}
 				fmt.Fprintf(bw, "| %s | `%s` | `%s` | %s %s | %s | %s | %s |\n",
-					e.GeneratedAt.Format(time.RFC3339),
+					e.GeneratedAt.UTC().Format(time.RFC3339),
 					e.Deployment, e.BackupID,
 					ic, e.Verdict, rto, issues, op)
 			}
@@ -345,7 +352,7 @@ func writeDrillHistoryMarkdown(w io.Writer, b drillHistoryBody) error {
 }
 
 // writeDrillHistoryCompact renders a single-screen overview for
-// `-o text` without --format markdown.
+// `-o text` (the Markdown report is -o markdown).
 func writeDrillHistoryCompact(w io.Writer, b drillHistoryBody) error {
 	bw := &strings.Builder{}
 	scope := "all deployments"
@@ -372,7 +379,7 @@ func writeDrillHistoryCompact(w io.Writer, b drillHistoryBody) error {
 	}
 	if !s.LatestAt.IsZero() {
 		fmt.Fprintf(bw, "Latest:             %s — %s",
-			s.LatestAt.Format("2006-01-02T15:04:05Z"), s.LatestVerdict)
+			s.LatestAt.UTC().Format("2006-01-02T15:04:05Z"), s.LatestVerdict)
 		if s.LatestRTO > 0 {
 			fmt.Fprintf(bw, " (RTO %ds)", s.LatestRTO)
 		}
@@ -389,7 +396,7 @@ func writeDrillHistoryCompact(w io.Writer, b drillHistoryBody) error {
 				rto = fmt.Sprintf("%ds", e.RTOActualSeconds)
 			}
 			fmt.Fprintf(tw, "%s\t%s\t%s %s\t%s\t%d\n",
-				e.GeneratedAt.Format("2006-01-02T15:04:05Z"),
+				e.GeneratedAt.UTC().Format("2006-01-02T15:04:05Z"),
 				e.Deployment,
 				drillVerdictIcon(e.Verdict), e.Verdict,
 				rto, e.IssueCount)

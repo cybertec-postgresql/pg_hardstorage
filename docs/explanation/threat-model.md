@@ -221,23 +221,23 @@ including BDEKs in flight.
 
 - **Crash-only design** keeps the in-memory window small.  No
   long-lived secrets in process memory.
-- **mlock'd buffers** for BDEKs and per-chunk keys where the OS
-  supports it.  Disk swap can't expose them.
-- **cgroup self-limits** keep the agent below a configured memory
-  ceiling, reducing the surface for memory-sniffing attacks.
-- **Self-supervised parent + worker** isolates the small parent
-  process from the busy worker; a worker compromise doesn't
-  immediately escalate to the parent.
-- **Race detector + static analysis gates** in CI raise the cost
-  of getting an exploitable bug into the binary.
+- **Race detector + static analysis** (`go test -race`,
+  golangci-lint) run on every CI build.
 - **SLSA Level 3 build provenance** lets a paranoid operator
   verify the binary came from the published source tree.
+
+Not implemented, although earlier versions of this page listed them:
+key buffers are not `mlock`ed (an operator who needs that disables
+swap on the host or runs the agent with encrypted swap), and there
+is no supervisor parent/worker split; systemd supervises the
+process. The CI gates above raise the cost of an exploitable bug
+reaching the binary but do not contain one.
 
 What this *doesn't* defend against: an attacker with persistent
 code execution in the agent will eventually see plaintext data
 flowing through.  This is fundamental — the agent has to handle
 plaintext to encrypt and store it.  The defence is to *minimise
-the window*, *make compromise visible* (panic capture, audit
+the window*, *make compromise visible* (audit
 events, anomalous behaviour metrics), and *segregate trust*
 (separate KMS principal per tenant; FIPS build for regulated
 workloads).

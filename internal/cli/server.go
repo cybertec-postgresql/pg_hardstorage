@@ -137,7 +137,7 @@ no server: section; adding one makes the configuration fail to load.)`,
 	c.Flags().StringVar(&certFile, "tls-cert", "",
 		"TLS server certificate (PEM)")
 	c.Flags().StringVar(&keyFile, "tls-key", "",
-		"TLS server key (PEM)")
+		"TLS private key (PEM) for --tls-cert; with both set the server listens on HTTPS")
 	c.Flags().StringVar(&clientCAFile, "client-ca", "",
 		"client CA bundle (enables mTLS with verify)")
 	c.Flags().StringVar(&tokenFile, "token-file", "",

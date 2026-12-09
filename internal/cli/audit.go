@@ -440,9 +440,9 @@ func (o auditSummaryOpts) summaryFilters() auditSummaryFilters {
 }
 
 // parseSinceUntil accepts an empty string (zero time), a duration
-// (interpreted as "N ago", e.g. "24h" → time.Now()-24h), or an
-// absolute RFC3339 timestamp. The duration form is the more common
-// operator-facing usage.
+// (interpreted as "N ago", e.g. "24h" → time.Now()-24h), an absolute
+// RFC3339 timestamp, or a date (YYYY-MM-DD, midnight UTC). The
+// duration form is the more common operator-facing usage.
 func parseSinceUntil(s string) (time.Time, error) {
 	s = strings.TrimSpace(s)
 	if s == "" {
@@ -458,7 +458,10 @@ func parseSinceUntil(s string) (time.Time, error) {
 	if t, err := time.Parse(time.RFC3339, s); err == nil {
 		return t.UTC(), nil
 	}
-	return time.Time{}, fmt.Errorf("expected RFC3339 timestamp or duration like 24h / 7d; got %q", s)
+	if t, err := time.Parse(time.DateOnly, s); err == nil {
+		return t, nil
+	}
+	return time.Time{}, fmt.Errorf("expected RFC3339 timestamp, date (2006-01-02) or duration like 24h / 7d; got %q", s)
 }
 
 func newAuditVerifyChainCmd() *cobra.Command {
@@ -590,7 +593,7 @@ func runAuditAnchor(cmd *cobra.Command, repoURL, publisherID string) error {
 	body.LogID = rep.LogID
 	body.ChainHeadHash = rep.ChainHeadHash
 	body.HeadSequence = rep.HeadSequence
-	body.AnchoredAt = rep.AnchoredAt.Format(time.RFC3339)
+	body.AnchoredAt = rep.AnchoredAt.UTC().Format(time.RFC3339)
 	body.PublisherID = rep.PublisherID
 	return d.Result(output.NewResult(cmd.CommandPath()).WithBody(body))
 }

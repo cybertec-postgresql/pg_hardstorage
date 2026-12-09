@@ -179,8 +179,8 @@ func runHoldPurgeExpired(cmd *cobra.Command, scope, repoURL string, dryRun, yes 
 				Body: map[string]any{
 					"holder":     r.Holder,
 					"reason":     r.Reason,
-					"held_at":    r.HeldAt.Format(time.RFC3339),
-					"expired_at": r.ExpiredAt.Format(time.RFC3339),
+					"held_at":    r.HeldAt.UTC().Format(time.RFC3339),
+					"expired_at": r.ExpiredAt.UTC().Format(time.RFC3339),
 				},
 			}
 			// Best-effort audit emit — a chain failure
@@ -286,7 +286,7 @@ func runHoldAdd(cmd *cobra.Command, deployment, backupID, repoURL, holder, reaso
 		if !t.After(time.Now().UTC()) {
 			return output.NewError("usage.bad_until",
 				fmt.Sprintf("hold add: --until %q resolves to %s, which is not in the future",
-					until, t.Format(time.RFC3339))).
+					until, t.UTC().Format(time.RFC3339))).
 				WithSuggestion(&output.Suggestion{
 					Human: "use a future time (e.g. '30d' from now, or an absolute date in the future); a past expiry would be inert from creation.",
 				}).Wrap(output.ErrUsage)
@@ -348,7 +348,7 @@ func runHoldAdd(cmd *cobra.Command, deployment, backupID, repoURL, holder, reaso
 		},
 	}
 	if !expiresAt.IsZero() {
-		addEv.Body["expires_at"] = expiresAt.Format(time.RFC3339)
+		addEv.Body["expires_at"] = expiresAt.UTC().Format(time.RFC3339)
 	}
 	if prev != nil {
 		addEv.Body["forced"] = force

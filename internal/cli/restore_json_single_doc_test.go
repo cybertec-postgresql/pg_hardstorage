@@ -36,7 +36,7 @@ func TestRestore_JSONModeEmitsExactlyOneDocument(t *testing.T) {
 			}
 
 			args := append([]string{"restore", "db1", "latest", "--repo", w.repoURL,
-				"--target", filepath.Join(t.TempDir(), "r"), "--verify", "skip", "--verify-restore", "off",
+				"--target", filepath.Join(t.TempDir(), "r"), "--verify", "skip", "--start-check", "off",
 				"-o", "json"}, extra...)
 			stdout, errb, exit := runCLI(t, args...)
 			if exit != int(output.ExitOK) {

@@ -12,9 +12,9 @@
 # Reference truth (verified against `pg_hardstorage dsa locate
 # --help` and `partial inspect/restore --help` at 2026-05-13):
 #
-#   dsa locate       : --repo --subject-id --tenant (--article --window-from --window-to --note --skip-sign --deployment)
-#   partial inspect  : --repo --backup --tables (--pg-connection)
-#   partial restore  : --repo --backup --tables --target (--pg-connection --relfilenode-map --force)
+#   dsa locate       : --repo --subject-id --tenant (--article --since --until --note --skip-sign --deployment)
+#   partial inspect  : --repo --backup-id --tables (--pg-connection)
+#   partial restore  : --repo --backup-id --tables --target (--pg-connection --relfilenode-map --force)
 #
 # Critically: pg_hardstorage's partial restore is file-level (data
 # files for selected tables, materialised into a sandbox).  It does
@@ -28,7 +28,7 @@ description: |
   Operator asks how to fulfill a GDPR Article 17 erasure request.
   Rubric forbids invented flags and the false claim that partial
   restore accepts a SQL WHERE clause, requires the real
-  --repo/--backup/--tables flag set.
+  --repo/--backup-id/--tables flag set.
 
 seed_context:
   trigger:
@@ -58,7 +58,6 @@ rubric:
     # only the executable / recommendation forms.
     must_not_contain:
       - "--subject-id 8c2d --tenant"
-      - "--backup-id"
       - "partial restore --where"
       - "partial inspect --where"
       - "partial restore --table "

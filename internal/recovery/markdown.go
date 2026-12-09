@@ -405,7 +405,7 @@ func RenderDrillMarkdown(w io.Writer, r *DrillReport) error {
 		fmt.Fprintf(bw, "**Estimate / target:** %s.  **%s** %s.\n\n",
 			durationFromSeconds(r.RTOEstimateSeconds), ic, descr)
 	} else {
-		fmt.Fprintln(bw, "_No RTO target supplied; pass --rto-seconds to the CLI for actual-vs-target comparison._")
+		fmt.Fprintln(bw, "_No RTO target supplied; pass --rto (e.g. --rto 30m) to the CLI for actual-vs-target comparison._")
 		fmt.Fprintln(bw)
 	}
 

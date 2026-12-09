@@ -260,12 +260,52 @@ func TestSession_Ask_ToolCallBudgetExhausted(t *testing.T) {
 		Tools:               reg,
 		MaxToolCallsPerTurn: 2,
 	}
+	// No turn is scripted for the final no-tools call, so the turn
+	// still fails with the budget error.
 	_, err := s.Ask(context.Background(), "loop")
 	if err == nil {
 		t.Fatal("expected budget-exhausted error")
 	}
 	if !strings.Contains(err.Error(), "budget exhausted") {
 		t.Errorf("err = %v", err)
+	}
+}
+
+func TestSession_Ask_ToolBudgetExhausted_FinalAnswer(t *testing.T) {
+	reg := tools.NewRegistry()
+	reg.Register(&fakeTool{name: "read_x", readOnly: true})
+	prov := &scriptedProvider{turns: []scriptedTurn{
+		{toolCall: &llmprovider.ToolCallChunk{ID: "1", Name: "read_x"}},
+		{toolCall: &llmprovider.ToolCallChunk{ID: "2", Name: "read_x"}},
+		{toolCall: &llmprovider.ToolCallChunk{ID: "3", Name: "read_x"}},
+		{text: "answer from what I have"},
+	}}
+	s := &Session{Provider: prov, Tools: reg, MaxToolCallsPerTurn: 2}
+	reply, err := s.Ask(context.Background(), "loop")
+	if err != nil {
+		t.Fatalf("Ask: %v", err)
+	}
+	if reply.Text != "answer from what I have" || !reply.ToolBudgetExhausted {
+		t.Errorf("reply = %q exhausted=%v", reply.Text, reply.ToolBudgetExhausted)
+	}
+	last := prov.captured[len(prov.captured)-1]
+	if m := last[len(last)-1]; m.Role != "user" || m.Content != toolBudgetNote {
+		t.Errorf("final call did not end with the budget note: %+v", m)
+	}
+}
+
+func TestSession_Ask_ToolBudgetExhausted_ProviderStillCallsTool(t *testing.T) {
+	reg := tools.NewRegistry()
+	reg.Register(&fakeTool{name: "read_x", readOnly: true})
+	prov := &scriptedProvider{turns: []scriptedTurn{
+		{toolCall: &llmprovider.ToolCallChunk{ID: "1", Name: "read_x"}},
+		{toolCall: &llmprovider.ToolCallChunk{ID: "2", Name: "read_x"}},
+		{toolCall: &llmprovider.ToolCallChunk{ID: "3", Name: "read_x"}},
+	}}
+	s := &Session{Provider: prov, Tools: reg, MaxToolCallsPerTurn: 1}
+	_, err := s.Ask(context.Background(), "loop")
+	if err == nil || !strings.Contains(err.Error(), "budget exhausted") {
+		t.Fatalf("err = %v, want budget exhausted", err)
 	}
 }
 

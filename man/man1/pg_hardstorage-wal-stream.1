@@ -60,7 +60,7 @@ Resume LSN is determined automatically:
 
 .PP
 \fB--inactivity-timeout\fP=0s
-	abort the stream if no message arrives in this duration (0 = streaming default of 5 minutes; default tolerates the default PG wal_sender_timeout=60s with a 10× margin)
+	abort the stream if no message arrives in this duration (0 = streaming default of 5 minutes, which tolerates PG's default wal_sender_timeout=60s with a 10× margin). "off" disables the client-side watchdog; required when the source PG has wal_sender_timeout=0 (issue #12)
 
 .PP
 \fB--kek\fP=""
@@ -73,10 +73,6 @@ Resume LSN is determined automatically:
 .PP
 \fB--max-reconnect-backoff\fP=30s
 	upper bound on the auto-reconnect backoff (initial 1s, doubles on each failure)
-
-.PP
-\fB--no-inactivity-timeout\fP[=false]
-	disable the client-side inactivity watchdog entirely; required when the source PG has wal_sender_timeout=0 (PG never sends keepalives, so the client's read deadline is the wrong place to detect hangs — issue #12)
 
 .PP
 \fB--no-reconnect\fP[=false]
@@ -133,14 +129,6 @@ Resume LSN is determined automatically:
 	path to config file (default: XDG/FHS lookup)
 
 .PP
-\fB--cpu-profile\fP=""
-	write a pprof CPU profile to this path for the duration of the command (\fBgo tool pprof <path>\fR to analyse). Off when empty.
-
-.PP
-\fB--mem-profile\fP=""
-	write a pprof heap profile to this path at command exit. Off when empty.
-
-.PP
 \fB--no-color\fP[=false]
 	disable ANSI color in text output
 
@@ -153,20 +141,12 @@ Resume LSN is determined automatically:
 	OpenTelemetry OTLP/HTTP endpoint (e.g. http://otel-collector:4318); empty disables tracing
 
 .PP
-\fB--otel-stdout\fP[=false]
-	also export OpenTelemetry traces to stderr (useful for dev)
-
-.PP
 \fB-o\fP, \fB--output\fP=""
 	output format: text|json|ndjson|yaml|template|csv|markdown|html|tap|junit|pdf (default: text on TTY, json off-TTY)
 
 .PP
-\fB--profile-port\fP=0
-	if non-zero, expose net/http/pprof on 127.0.0.1: for live profiling of long-running commands (e.g. \fBgo tool pprof http://127.0.0.1:6060/debug/pprof/profile?seconds=30\fR). Off when zero.
-
-.PP
 \fB-q\fP, \fB--quiet\fP[=false]
-	suppress non-essential output
+	print only warnings, errors and the result: progress and informational events are not shown (sinks and the audit log still get them)
 
 .PP
 \fB--template\fP=""

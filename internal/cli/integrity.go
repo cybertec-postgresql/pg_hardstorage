@@ -93,10 +93,12 @@ func newIntegrityRunCmd() *cobra.Command {
 	_ = c.MarkFlagRequired("repo")
 	c.Flags().StringVar(&strategy, "strategy", "presence",
 		"manifests-only | presence | content-sample | content-full")
-	c.Flags().IntVar(&percent, "percent", 0,
-		"sample percent (0..100; only valid with --strategy content-sample)")
-	c.Flags().IntVar(&count, "count", 0,
-		"sample chunk count (only valid with --strategy content-sample)")
+	c.Flags().IntVar(&percent, "sample-percent", 0,
+		"percent of chunks to sample (0..100; only valid with --strategy content-sample)")
+	deprecatedFlagAlias(c.Flags(), "sample-percent", "percent")
+	c.Flags().IntVar(&count, "sample-count", 0,
+		"number of chunks to sample (only valid with --strategy content-sample)")
+	deprecatedFlagAlias(c.Flags(), "sample-count", "count")
 	c.Flags().Int64Var(&seed, "seed", 0,
 		"deterministic sampling seed (0 → derived from chunk count)")
 	c.Flags().StringVar(&deployment, "deployment", "",
@@ -454,8 +456,8 @@ func (b integrityRunBody) WriteText(w io.Writer) error {
 	if r.Note != "" {
 		fmt.Fprintf(bw, "  Note:        %s\n", r.Note)
 	}
-	fmt.Fprintf(bw, "  Started at:  %s\n", r.StartedAt.Format(time.RFC3339))
-	fmt.Fprintf(bw, "  Finished at: %s\n", r.FinishedAt.Format(time.RFC3339))
+	fmt.Fprintf(bw, "  Started at:  %s\n", r.StartedAt.UTC().Format(time.RFC3339))
+	fmt.Fprintf(bw, "  Finished at: %s\n", r.FinishedAt.UTC().Format(time.RFC3339))
 	if r.PublicKeyFingerprint != "" {
 		fmt.Fprintf(bw, "  Signed by:   %s\n", r.PublicKeyFingerprint)
 	}
@@ -539,7 +541,7 @@ func (b integrityListBody) WriteText(w io.Writer) error {
 		}
 		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%d\t%d%s\n",
 			e.ID, e.Status, e.Strategy,
-			e.StartedAt.Format(time.RFC3339),
+			e.StartedAt.UTC().Format(time.RFC3339),
 			e.ManifestsTotal, e.ChunksReferenced, issues)
 	}
 	_ = tw.Flush()

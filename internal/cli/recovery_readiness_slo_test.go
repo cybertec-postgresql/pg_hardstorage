@@ -3,12 +3,13 @@ package cli_test
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
 
-// Regression (M7): `recovery readiness` help says --rpo-seconds /
-// --rto-seconds "default: read from the deployment's SLO config when
+// Regression (M7): `recovery readiness` help says --rpo /
+// --rto "default: read from the deployment's SLO config when
 // present", but the config was never read — targets stayed 0 and a
 // deployment far outside its declared RPO read as ready. An explicit
 // flag still wins (including 0 = "no target check").
@@ -45,10 +46,22 @@ func TestRecoveryReadiness_DefaultsTargetsFromSLOConfig(t *testing.T) {
 
 	// An explicit flag overrides the config.
 	stdout, stderr, _ = runCLI(t, "recovery", "readiness", "db1", "--repo", w.repoURL, "--no-encryption",
-		"--rpo-seconds", "0", "-o", "json")
+		"--rpo", "0", "-o", "json")
 	rep.RPO = nil
 	bodyOf(t, stdout+stderr, &rep)
 	if rep.RPO != nil && rep.RPO.TargetSeconds != 0 {
-		t.Errorf("--rpo-seconds 0 must override the config; rpo = %+v", rep.RPO)
+		t.Errorf("--rpo 0 must override the config; rpo = %+v", rep.RPO)
+	}
+
+	// The deprecated integer spelling still works and still overrides.
+	stdout, stderr, _ = runCLI(t, "recovery", "readiness", "db1", "--repo", w.repoURL, "--no-encryption",
+		"--rpo-seconds", "60", "-o", "json")
+	rep.RPO = nil
+	bodyOf(t, stdout, &rep)
+	if rep.RPO == nil || rep.RPO.TargetSeconds != 60 {
+		t.Errorf("--rpo-seconds 60 must set a 60 s target; rpo = %+v", rep.RPO)
+	}
+	if !strings.Contains(stderr, "--rpo-seconds has been deprecated") {
+		t.Errorf("no deprecation notice on stderr: %s", stderr)
 	}
 }

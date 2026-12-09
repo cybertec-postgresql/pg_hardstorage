@@ -70,6 +70,9 @@ The repository must already exist — create it with ` + "`" + `pg_hardstorage r
 		"require encryption (errors if no KEK file is present)")
 	c.Flags().BoolVar(&opts.noEncrypt, "no-encrypt", false,
 		"force unencrypted backup even when a KEK file is present")
+	// The report commands spell their encryption toggle --no-encryption
+	// (skip the encryption section); accept that spelling here too.
+	hiddenFlagAlias(c.Flags(), "no-encrypt", "no-encryption")
 	c.Flags().StringVar(&opts.kekRef, "kek", "",
 		"KEK reference (default: the deployment's kek_ref in pg_hardstorage.yaml, "+
 			"else local:default if a kek.bin is present). "+

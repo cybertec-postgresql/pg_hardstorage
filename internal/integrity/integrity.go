@@ -686,7 +686,7 @@ func validateStrategy(s Strategy) error {
 			return fmt.Errorf("%w: count must be ≥ 0", ErrInvalidStrategy)
 		}
 		if s.Percent == 0 && s.Count == 0 {
-			return fmt.Errorf("%w: content-sample requires --percent or --count", ErrInvalidStrategy)
+			return fmt.Errorf("%w: content-sample requires --sample-percent or --sample-count", ErrInvalidStrategy)
 		}
 		return nil
 	}

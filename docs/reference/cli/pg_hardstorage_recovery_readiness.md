@@ -22,10 +22,11 @@ coverage) into one structured report with a traffic-light verdict
 (ready / ready_with_warnings / not_ready / no_backups).
 
 Tunable thresholds:
-  --rpo-seconds N     RPO target; observed-vs-target comparison.
-                      Default: read from the deployment's SLO
-                      config when present.
-  --rto-seconds N     RTO target.  Default: same.
+  --rpo 15m           RPO target; observed-vs-target comparison
+                      (same duration form as `slo set --rpo`; 0 = no
+                      target check). Default: the deployment's SLO
+                      from `slo set` when present.
+  --rto 1h            RTO target.  Default: same.
   --assumed-throughput  Bytes/sec used for the RTO estimate
                       (e.g. "160MiB", "1GiB", "100MB"); default
                       160 MiB/s.
@@ -38,8 +39,10 @@ Skip flags suppress optional sections:
   --no-wal             skip the WAL-coverage walk
 
 Output formats:
-  --format json     (default) — JSON body, the v1 contract.
-  --format markdown — forensics-grade GFM Markdown rendering.
+  -o text      compact summary (the default on a terminal).
+  -o json      JSON body, the v1 contract (the default off a terminal).
+  -o markdown  forensics-grade GFM Markdown report
+               (e.g. -o markdown > report.md).
 
 Read-only; safe at any cadence.
 
@@ -51,32 +54,27 @@ pg_hardstorage recovery readiness <deployment> [flags]
 
 ```
       --assumed-throughput string   bytes/sec for the RTO estimate (e.g. 160MiB, 1GiB); default 160 MiB/s
-      --format string               output format for the report body: json | markdown (default "json")
   -h, --help                        help for readiness
       --no-encryption               skip the KEK reachability check
       --no-verification             skip the verification freshness check
       --no-wal                      skip the WAL coverage check
       --repo string                 repository URL (required)
-      --rpo-seconds int             RPO target in seconds (0 = no target check); default: the deployment's slo.rpo_seconds from the config
-      --rto-seconds int             RTO target in seconds (0 = no target check); default: the deployment's slo.rto_seconds from the config
+      --rpo duration                RPO target as a duration (e.g. 15m, 1h, 7d; 0 = no target check); default: the deployment's RPO target set with slo set
+      --rto duration                RTO target as a duration (e.g. 30m, 2h; 0 = no target check); default: the deployment's RTO target set with slo set
       --staleness string            verification staleness window (e.g. 7d, 24h); default 7d
 ```
 
 ### Options inherited from parent commands
 
 ```
-      --airgapped airgapped: strict                                                       refuse outbound endpoints (LLM providers, sinks, OTLP collectors) outside loopback / RFC1918 / explicit airgap.allowlist. Also enabled by PG_HARDSTORAGE_AIRGAPPED=1 or airgapped: strict in the config file.
-  -c, --config string                                                                     path to config file (default: XDG/FHS lookup)
-      --cpu-profile go tool pprof <path>                                                  write a pprof CPU profile to this path for the duration of the command (go tool pprof <path> to analyse). Off when empty.
-      --mem-profile string                                                                write a pprof heap profile to this path at command exit. Off when empty.
-      --no-color                                                                          disable ANSI color in text output
-      --on-error-llm                                                                      on a structured-error failure, drop into the matching LLM helper skill (auto_on_error trigger). Also enabled by PG_HARDSTORAGE_ON_ERROR_LLM=1.
-      --otel-endpoint string                                                              OpenTelemetry OTLP/HTTP endpoint (e.g. http://otel-collector:4318); empty disables tracing
-      --otel-stdout                                                                       also export OpenTelemetry traces to stderr (useful for dev)
-  -o, --output string                                                                     output format: text|json|ndjson|yaml|template|csv|markdown|html|tap|junit|pdf (default: text on TTY, json off-TTY)
-      --profile-port go tool pprof http://127.0.0.1:6060/debug/pprof/profile?seconds=30   if non-zero, expose net/http/pprof on 127.0.0.1:<port> for live profiling of long-running commands (e.g. go tool pprof http://127.0.0.1:6060/debug/pprof/profile?seconds=30). Off when zero.
-  -q, --quiet                                                                             suppress non-essential output
-      --template string                                                                   Go text/template applied when --output template (or implied if --template is set without --output)
+      --airgapped airgapped: strict   refuse outbound endpoints (LLM providers, sinks, OTLP collectors) outside loopback / RFC1918 / explicit airgap.allowlist. Also enabled by PG_HARDSTORAGE_AIRGAPPED=1 or airgapped: strict in the config file.
+  -c, --config string                 path to config file (default: XDG/FHS lookup)
+      --no-color                      disable ANSI color in text output
+      --on-error-llm                  on a structured-error failure, drop into the matching LLM helper skill (auto_on_error trigger). Also enabled by PG_HARDSTORAGE_ON_ERROR_LLM=1.
+      --otel-endpoint string          OpenTelemetry OTLP/HTTP endpoint (e.g. http://otel-collector:4318); empty disables tracing
+  -o, --output string                 output format: text|json|ndjson|yaml|template|csv|markdown|html|tap|junit|pdf (default: text on TTY, json off-TTY)
+  -q, --quiet                         print only warnings, errors and the result: progress and informational events are not shown (sinks and the audit log still get them)
+      --template string               Go text/template applied when --output template (or implied if --template is set without --output)
 ```
 
 ### SEE ALSO

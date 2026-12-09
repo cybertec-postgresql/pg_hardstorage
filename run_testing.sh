@@ -114,6 +114,7 @@ HOST_PORT_BASE=15432
 PROFILE="oltp_smoke"
 FAULT_RATE=""  # empty → testkit's own default (0.2)
 RETENTION_INTERVAL=""  # empty → testkit's own default (15m)
+RETENTION_QUIESCE=""  # empty → testkit's own default (10m); e.g. -1s = no bound
 FLEET_OVERRIDE=""  # --fleet PATH: use this fleet verbatim, skip `fleet random`
 MAX_CONTAINERS=0   # --max-containers N: soak the matrix in batches of ≤N containers
 SKIP_MEM_CHECK=0   # --skip-mem-check: bypass the host-RAM preflight (issue #46)
@@ -135,6 +136,7 @@ while [[ $# -gt 0 ]]; do
         --profile) PROFILE="$2"; shift 2 ;;
         --fault-rate) FAULT_RATE="$2"; shift 2 ;;
         --retention-interval) RETENTION_INTERVAL="$2"; shift 2 ;;
+        --retention-quiesce) RETENTION_QUIESCE="$2"; shift 2 ;;
         --max-containers) MAX_CONTAINERS="$2"; shift 2 ;;
         --fleet) FLEET_OVERRIDE="$2"; shift 2 ;;
         --no-build) NO_BUILD=1; shift ;;
@@ -310,6 +312,7 @@ if [[ "$CELLS_PER_BATCH" -gt 0 ]]; then
         [[ -n "$PROFILE" && "$PROFILE" != "oltp_smoke" ]] && forward+=(--profile "$PROFILE")
         [[ -n "$FAULT_RATE" ]]         && forward+=(--fault-rate "$FAULT_RATE")
         [[ -n "$RETENTION_INTERVAL" ]] && forward+=(--retention-interval "$RETENTION_INTERVAL")
+        [[ -n "$RETENTION_QUIESCE" ]] && forward+=(--retention-quiesce "$RETENTION_QUIESCE")
         note "── batch $bi/${#BATCH_FILES[@]} ($(grep -c 'os:' "$bf" || echo '?') cells) → $bdir ──"
         # `if cmd; then` keeps `set -e` from aborting the run when a
         # batch fails; we want to soak the remaining batches and
@@ -400,6 +403,7 @@ if [[ "$PARALLEL" -gt 1 ]]; then
         [[ -n "$PROFILE" && "$PROFILE" != "oltp_smoke" ]] && forward+=(--profile "$PROFILE")
         [[ -n "$FAULT_RATE" ]]          && forward+=(--fault-rate "$FAULT_RATE")
         [[ -n "$RETENTION_INTERVAL" ]]  && forward+=(--retention-interval "$RETENTION_INTERVAL")
+        [[ -n "$RETENTION_QUIESCE" ]]  && forward+=(--retention-quiesce "$RETENTION_QUIESCE")
         # Stagger slot starts by 2s — concurrent docker compose ups
         # against a single daemon occasionally race on network/volume
         # creation; the small offset eliminates the noise.
@@ -640,6 +644,31 @@ note "Generating docker-compose.yaml"
     --force
 green "compose at $COMPOSE_PATH"
 
+# ---------- 4a. Pin the compose network subnet (host workaround) ----
+# HS_PIN_NET_SUBNET=<cidr> pre-creates the compose network with a
+# fixed IPAM subnet and marks it external in the generated file.
+# Needed on hosts where docker's auto-assigned subnet (e.g.
+# 192.168.32.0/20 once 172.17-172.31 are taken by other projects)
+# falls outside the testbed pg_hba allowlist (172.16.0.0/12,
+# 10.0.0.0/8): then every cell dies at setup with "no pg_hba.conf
+# entry". External networks are not removed by `compose down -v`,
+# so the pin survives the pre-up teardown below.
+if [[ "$NO_UP" -eq 0 && "$DRY_RUN" -eq 0 && -n "${HS_PIN_NET_SUBNET:-}" ]]; then
+    NET_NAME="${PROJECT}-net"
+    docker network rm "$NET_NAME" >/dev/null 2>&1 || true
+    docker network create --subnet "$HS_PIN_NET_SUBNET" "$NET_NAME" >/dev/null
+    python3 - "$COMPOSE_PATH" <<'PYEOF'
+import sys
+p = sys.argv[1]
+s = open(p).read()
+if "external: true" not in s:
+    s = s.replace("networks:\n  default:\n",
+                  "networks:\n  default:\n    external: true\n", 1)
+    open(p, "w").write(s)
+PYEOF
+    green "pinned network $NET_NAME to $HS_PIN_NET_SUBNET (external)"
+fi
+
 # ---------- 4b. Clear leftovers + pre-flight the host ports ----------
 # Batched mode (--max-containers) re-execs this script once per batch
 # with a REUSED project name (pgvalidate-batchNNN) and the SAME fixed
@@ -822,6 +851,9 @@ if [[ -n "$FAULT_RATE" ]]; then
 fi
 if [[ -n "$RETENTION_INTERVAL" ]]; then
     VALIDATE_OPT_FLAGS+=(--retention-interval "$RETENTION_INTERVAL")
+fi
+if [[ -n "$RETENTION_QUIESCE" ]]; then
+    VALIDATE_OPT_FLAGS+=(--retention-quiesce "$RETENTION_QUIESCE")
 fi
 "$TESTKIT" validate \
     --fleet "$FLEET_PATH" \

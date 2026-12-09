@@ -23,7 +23,7 @@ List approval requests in the repo
 
 .PP
 \fB--op\fP=""
-	filter by op
+	only requests for this namespaced op (e.g. backup.delete, kms.shred)
 
 .PP
 \fB--repo\fP=""
@@ -35,7 +35,7 @@ List approval requests in the repo
 
 .PP
 \fB--tenant\fP=""
-	filter by tenant
+	only requests recorded for this tenant (exact match)
 
 
 .SH OPTIONS INHERITED FROM PARENT COMMANDS
@@ -46,14 +46,6 @@ List approval requests in the repo
 .PP
 \fB-c\fP, \fB--config\fP=""
 	path to config file (default: XDG/FHS lookup)
-
-.PP
-\fB--cpu-profile\fP=""
-	write a pprof CPU profile to this path for the duration of the command (\fBgo tool pprof <path>\fR to analyse). Off when empty.
-
-.PP
-\fB--mem-profile\fP=""
-	write a pprof heap profile to this path at command exit. Off when empty.
 
 .PP
 \fB--no-color\fP[=false]
@@ -68,20 +60,12 @@ List approval requests in the repo
 	OpenTelemetry OTLP/HTTP endpoint (e.g. http://otel-collector:4318); empty disables tracing
 
 .PP
-\fB--otel-stdout\fP[=false]
-	also export OpenTelemetry traces to stderr (useful for dev)
-
-.PP
 \fB-o\fP, \fB--output\fP=""
 	output format: text|json|ndjson|yaml|template|csv|markdown|html|tap|junit|pdf (default: text on TTY, json off-TTY)
 
 .PP
-\fB--profile-port\fP=0
-	if non-zero, expose net/http/pprof on 127.0.0.1: for live profiling of long-running commands (e.g. \fBgo tool pprof http://127.0.0.1:6060/debug/pprof/profile?seconds=30\fR). Off when zero.
-
-.PP
 \fB-q\fP, \fB--quiet\fP[=false]
-	suppress non-essential output
+	print only warnings, errors and the result: progress and informational events are not shown (sinks and the audit log still get them)
 
 .PP
 \fB--template\fP=""

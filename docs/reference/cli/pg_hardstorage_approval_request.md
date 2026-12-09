@@ -27,7 +27,7 @@ pg_hardstorage approval request [flags]
       --reason string              free-form reason for the destructive op
       --repo string                repository URL (required)
       --target string              target the destructive op will act on, exactly as that command names it (backup ID, repo URL, keyring dir) (required)
-      --tenant string              tenant scope
+      --tenant string              tenant the request is scoped to (recorded on the request)
       --threshold int              number of distinct approvals required (≥ 1, and ≥ the operator minimum PG_HARDSTORAGE_APPROVAL_MIN_THRESHOLD, default 2) (default 2)
       --ttl duration               how long this request stays approvable (default 24h0m0s)
 ```
@@ -35,18 +35,14 @@ pg_hardstorage approval request [flags]
 ### Options inherited from parent commands
 
 ```
-      --airgapped airgapped: strict                                                       refuse outbound endpoints (LLM providers, sinks, OTLP collectors) outside loopback / RFC1918 / explicit airgap.allowlist. Also enabled by PG_HARDSTORAGE_AIRGAPPED=1 or airgapped: strict in the config file.
-  -c, --config string                                                                     path to config file (default: XDG/FHS lookup)
-      --cpu-profile go tool pprof <path>                                                  write a pprof CPU profile to this path for the duration of the command (go tool pprof <path> to analyse). Off when empty.
-      --mem-profile string                                                                write a pprof heap profile to this path at command exit. Off when empty.
-      --no-color                                                                          disable ANSI color in text output
-      --on-error-llm                                                                      on a structured-error failure, drop into the matching LLM helper skill (auto_on_error trigger). Also enabled by PG_HARDSTORAGE_ON_ERROR_LLM=1.
-      --otel-endpoint string                                                              OpenTelemetry OTLP/HTTP endpoint (e.g. http://otel-collector:4318); empty disables tracing
-      --otel-stdout                                                                       also export OpenTelemetry traces to stderr (useful for dev)
-  -o, --output string                                                                     output format: text|json|ndjson|yaml|template|csv|markdown|html|tap|junit|pdf (default: text on TTY, json off-TTY)
-      --profile-port go tool pprof http://127.0.0.1:6060/debug/pprof/profile?seconds=30   if non-zero, expose net/http/pprof on 127.0.0.1:<port> for live profiling of long-running commands (e.g. go tool pprof http://127.0.0.1:6060/debug/pprof/profile?seconds=30). Off when zero.
-  -q, --quiet                                                                             suppress non-essential output
-      --template string                                                                   Go text/template applied when --output template (or implied if --template is set without --output)
+      --airgapped airgapped: strict   refuse outbound endpoints (LLM providers, sinks, OTLP collectors) outside loopback / RFC1918 / explicit airgap.allowlist. Also enabled by PG_HARDSTORAGE_AIRGAPPED=1 or airgapped: strict in the config file.
+  -c, --config string                 path to config file (default: XDG/FHS lookup)
+      --no-color                      disable ANSI color in text output
+      --on-error-llm                  on a structured-error failure, drop into the matching LLM helper skill (auto_on_error trigger). Also enabled by PG_HARDSTORAGE_ON_ERROR_LLM=1.
+      --otel-endpoint string          OpenTelemetry OTLP/HTTP endpoint (e.g. http://otel-collector:4318); empty disables tracing
+  -o, --output string                 output format: text|json|ndjson|yaml|template|csv|markdown|html|tap|junit|pdf (default: text on TTY, json off-TTY)
+  -q, --quiet                         print only warnings, errors and the result: progress and informational events are not shown (sinks and the audit log still get them)
+      --template string               Go text/template applied when --output template (or implied if --template is set without --output)
 ```
 
 ### SEE ALSO

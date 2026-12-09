@@ -208,11 +208,11 @@ func buildSessionBundle(sessionID string, events []*audit.Event) ([]byte, error)
 			"schema":         "pg_hardstorage.llm.session_evidence.v1",
 			"session_id":     sessionID,
 			"event_count":    len(events),
-			"started_at":     firstAt.Format(time.RFC3339Nano),
-			"completed_at":   lastAt.Format(time.RFC3339Nano),
+			"started_at":     firstAt.UTC().Format(time.RFC3339Nano),
+			"completed_at":   lastAt.UTC().Format(time.RFC3339Nano),
 			"skill":          skill,
 			"provider":       provider,
-			"generated_at":   now.Format(time.RFC3339Nano),
+			"generated_at":   now.UTC().Format(time.RFC3339Nano),
 			"binary_version": "(see binary's `version` command)",
 		}
 		body, _ := stdjson.MarshalIndent(manifest, "", "  ")

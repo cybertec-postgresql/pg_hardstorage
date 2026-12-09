@@ -53,7 +53,7 @@ steps:
         - "$REPO"
         - "--connection"
         - "$PG_CONN"
-        - "--skip-probe"
+        - "--skip-preflight"
         - "--yes"
       expect_exit: 0
 

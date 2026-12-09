@@ -77,6 +77,7 @@ treated as segments.`,
 	_ = c.MarkFlagRequired("repo")
 	c.Flags().BoolVar(&apply, "apply", false,
 		"actually delete the candidate segments (default: dry-run)")
+	explicitDryRunFlag(c)
 	DurationDaysVar(c.Flags(), &keepSince, "keep-since", 0,
 		"keep WAL segments newer than now-<duration> regardless of the LSN rule (e.g. 14d)")
 	DurationDaysVar(c.Flags(), &tombstoneGrace, "tombstone-grace", repo.DefaultTombstoneGracePeriod,

@@ -41,6 +41,7 @@ func newBackupGraphCmd() *cobra.Command {
 	var (
 		repoURL           string
 		format            string
+		layout            string
 		includeTombstoned bool
 		skipAnalysis      bool
 	)
@@ -52,17 +53,19 @@ parent_backup_id into a chain forest, and (by default) computes
 per-node chunk-overlap metrics: how many chunks this backup
 contributes vs how many it shares with ancestors in the chain.
 
-Output formats:
-  --format json     (default) — JSON body; the v1 contract.
-  --format markdown — forensics-grade GFM with per-chain section,
-                      ASCII tree, per-node detail table, issues.
-  --format dot      — Graphviz DOT digraph. Pipe through
-                      ` + "`dot -Tsvg`" + ` or ` + "`dot -Tpng`" + ` to render.
-  --format tree     — pure ASCII tree (suitable for terminal
-                      output and pipe-to-grep workflows).
+Output formats (the global -o/--output):
+  -o text      the graph as an ASCII tree (the default on a terminal).
+  -o json      JSON body; the v1 contract (the default off a terminal).
+  -o markdown  forensics-grade GFM with per-chain section, ASCII
+               tree, per-node detail table, issues.
+
+  --layout dot      Graphviz DOT digraph instead of the tree (implies
+                    -o text). Pipe through ` + "`dot -Tsvg`" + ` or
+                    ` + "`dot -Tpng`" + ` to render.
+  --layout tree     the ASCII tree (the -o text default; implies -o text).
 
 Flags:
-  --include-tombstoned  include soft-deleted manifests in the
+  --include-deleted     include soft-deleted manifests in the
                         graph (marked with "tombstoned").
                         Default: live view only.
   --no-analysis         skip the chunk-overlap pass. Useful on
@@ -73,9 +76,13 @@ Read-only; safe at any cadence.`,
 		Args:         cobra.ExactArgs(1),
 		SilenceUsage: true,
 		RunE: func(cmd *cobra.Command, args []string) error {
+			l, err := graphLayout(cmd, layout, format)
+			if err != nil {
+				return err
+			}
 			return runBackupGraph(cmd, args[0], backupGraphFlags{
 				repoURL:           repoURL,
-				format:            format,
+				format:            l,
 				includeTombstoned: includeTombstoned,
 				skipAnalysis:      skipAnalysis,
 			})
@@ -83,10 +90,18 @@ Read-only; safe at any cadence.`,
 	}
 	c.Flags().StringVar(&repoURL, "repo", "", "repository URL (required)")
 	_ = c.MarkFlagRequired("repo")
-	c.Flags().StringVar(&format, "format", "json",
-		"output format: json | markdown | dot | tree")
-	c.Flags().BoolVar(&includeTombstoned, "include-tombstoned", false,
-		"include soft-deleted manifests in the graph")
+	c.Flags().StringVar(&layout, "layout", "tree",
+		"text layout of the graph: tree (ASCII) | dot (Graphviz DOT, pipe to dot -Tsvg); implies -o text unless -o is given")
+	setImpliedOutput(c.Flags(), "layout", "tree=text", "dot=text")
+	// The old --format mixed the output encoding (json, markdown)
+	// with the graph layout (dot, tree); -o and --layout split them.
+	c.Flags().StringVar(&format, "format", "",
+		"deprecated: use -o json|markdown, or --layout dot|tree")
+	markFlagDeprecated(c.Flags(), "format", "use -o/--output (json, markdown) or --layout (dot, tree) instead")
+	setImpliedOutput(c.Flags(), "format", "markdown=markdown", "dot=text", "tree=text")
+	c.Flags().BoolVar(&includeTombstoned, "include-deleted", false,
+		"include soft-deleted (tombstoned) manifests in the graph")
+	deprecatedFlagAlias(c.Flags(), "include-deleted", "include-tombstoned")
 	c.Flags().BoolVar(&skipAnalysis, "no-analysis", false,
 		"skip the chunk-overlap analysis pass (faster, less memory)")
 	return c
@@ -149,6 +164,12 @@ func (b backupGraphBody) MarshalJSON() ([]byte, error) {
 	return stdjson.Marshal(b.Graph)
 }
 
+// WriteMarkdown renders the full Markdown report; the markdown renderer
+// uses it for `-o markdown`.
+func (b backupGraphBody) WriteMarkdown(w io.Writer) error {
+	return chain.RenderMarkdown(w, b.Graph)
+}
+
 // WriteText routes by format. The compact text view (no
 // --format) is the same as `tree` — operators eyeballing a chain
 // don't want a 30-line metadata header.
@@ -161,6 +182,26 @@ func (b backupGraphBody) WriteText(w io.Writer) error {
 	default:
 		return chain.RenderTree(w, b.Graph)
 	}
+}
+
+// graphLayout resolves the text layout from --layout and the deprecated
+// --format: an explicit --layout wins; otherwise --format's value
+// (json | markdown | dot | tree) is kept so `--format markdown -o text`
+// still prints the Markdown report.
+func graphLayout(cmd *cobra.Command, layout, format string) (string, error) {
+	if cmd.Flags().Changed("layout") {
+		l := strings.ToLower(strings.TrimSpace(layout))
+		if l != "tree" && l != "dot" {
+			return "", output.NewError("usage.bad_flag",
+				fmt.Sprintf("backup graph: --layout must be tree | dot; got %q (for Markdown or JSON use -o markdown / -o json)", layout)).
+				Wrap(output.ErrUsage)
+		}
+		return l, nil
+	}
+	if format == "" {
+		return layout, nil
+	}
+	return format, nil
 }
 
 // newBackupGraphCmd is wired into the existing backup parent in

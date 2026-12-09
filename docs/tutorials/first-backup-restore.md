@@ -199,8 +199,8 @@ Sample output:
 By default (`--verify=auto`) a `pg_verifybackup` manifest check runs
 against the restored data dir when the matching `postgresql-client` is
 on the runner's PATH, and its result shows in the `Verification:` line.
-`--verify=require` makes a failed check fail the restore (exit 9);
-`--verify=skip` turns it off (audited; do not skip in production).
+`--verify=required` makes a failed check fail the restore (exit 9);
+`--verify=off` turns it off (audited; do not skip in production).
 
 ### 7. Boot the restored data dir
 

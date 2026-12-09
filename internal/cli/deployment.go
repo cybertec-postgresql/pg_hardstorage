@@ -158,8 +158,9 @@ func newDeploymentAddCmd() *cobra.Command {
 	c.Flags().StringVar(&tenant, "tenant", "", "tenant scope (default: default)")
 	c.Flags().StringVar(&schedBackup, "schedule-backup", "every 6h", "backup schedule expression")
 	c.Flags().StringVar(&schedRotate, "schedule-rotate", "daily_at 04:00", "rotate schedule expression")
-	c.Flags().BoolVar(&skipProbe, "skip-probe", false,
-		"don't connect to PG to validate the connection")
+	c.Flags().BoolVar(&skipProbe, "skip-preflight", false,
+		"don't connect to PG to check the connection before saving the deployment (e.g. when PG is not up yet)")
+	deprecatedFlagAlias(c.Flags(), "skip-preflight", "skip-probe")
 	c.Flags().BoolVar(&yes, "yes", false,
 		"replace an existing deployment with the same name without confirmation")
 	return c
@@ -182,7 +183,7 @@ func runDeploymentAdd(cmd *cobra.Command, name string, opts deploymentAddOpts) e
 			return output.NewError("deployment.probe_failed",
 				fmt.Sprintf("deployment add: cannot reach PG: %v", err)).
 				WithSuggestion(&output.Suggestion{
-					Human: "verify the DSN, that the user has REPLICATION, and that pg_hba.conf permits replication from this host. --skip-probe disables this check.",
+					Human: "verify the DSN, that the user has REPLICATION, and that pg_hba.conf permits replication from this host. --skip-preflight disables this check.",
 				}).Wrap(err)
 		}
 	}
@@ -303,10 +304,10 @@ is not editable via flags — use a YAML edit for that case.`,
 			})
 		},
 	}
-	c.Flags().StringVar(&conn, "connection", "", "libpq connection string")
+	c.Flags().StringVar(&conn, "connection", "", "new libpq connection string (unchanged if omitted; checked unless --skip-preflight)")
 	acceptPGConnectionSpelling(c)
-	c.Flags().StringVar(&repo, "repo", "", "repository URL")
-	c.Flags().StringVar(&tenant, "tenant", "", "tenant scope")
+	c.Flags().StringVar(&repo, "repo", "", "new repository URL (unchanged if omitted)")
+	c.Flags().StringVar(&tenant, "tenant", "", "new tenant scope (unchanged if omitted)")
 	c.Flags().StringVar(&schedBackup, "schedule-backup", "", "backup schedule expression")
 	c.Flags().StringVar(&schedRotate, "schedule-rotate", "", "rotate schedule expression")
 	c.Flags().StringVar(&patroniURL, "patroni-url", "",
@@ -315,8 +316,9 @@ is not editable via flags — use a YAML edit for that case.`,
 		"physical replication slot name (single-slot mode)")
 	c.Flags().StringVar(&patroniInterval, "patroni-interval", "",
 		"Patroni poll cadence (e.g. 5s)")
-	c.Flags().BoolVar(&skipProbe, "skip-probe", false,
-		"don't connect to PG to validate the new connection")
+	c.Flags().BoolVar(&skipProbe, "skip-preflight", false,
+		"don't connect to PG to check the new connection before saving it")
+	deprecatedFlagAlias(c.Flags(), "skip-preflight", "skip-probe")
 	return c
 }
 

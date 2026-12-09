@@ -93,6 +93,7 @@ chunk-GC pass that reaps unreferenced bytes lands).`,
 	DurationDaysVar(c.Flags(), &opts.keepFor, "keep-for", 30*24*time.Hour, "simple: keep every backup younger than this (accepts d/w, e.g. 30d)")
 	c.Flags().IntVar(&opts.keepFulls, "keep-fulls", 14, "count: keep the N most recent fulls")
 	c.Flags().BoolVar(&opts.apply, "apply", false, "actually soft-delete (default: dry-run)")
+	explicitDryRunFlag(c)
 	return c
 }
 

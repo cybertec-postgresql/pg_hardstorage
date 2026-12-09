@@ -360,10 +360,10 @@ func (b insiderScanBody) WriteText(w io.Writer) error {
 		fmt.Fprintf(bw, "  Note:           %s\n", s.Note)
 	}
 	fmt.Fprintf(bw, "  Baseline:       %s → %s (%d events, %d actors)\n",
-		s.BaselineFrom.Format(time.RFC3339), s.BaselineTo.Format(time.RFC3339),
+		s.BaselineFrom.UTC().Format(time.RFC3339), s.BaselineTo.UTC().Format(time.RFC3339),
 		s.BaselineEvents, s.BaselineActors)
 	fmt.Fprintf(bw, "  Target:         %s → %s (%d events, %d actors)\n",
-		s.TargetFrom.Format(time.RFC3339), s.TargetTo.Format(time.RFC3339),
+		s.TargetFrom.UTC().Format(time.RFC3339), s.TargetTo.UTC().Format(time.RFC3339),
 		s.TargetEvents, s.TargetActors)
 	fmt.Fprintf(bw, "  Spike factor:   %.2f\n", s.VolumeSpikeFactor)
 	if len(s.Findings) == 0 {
@@ -427,7 +427,7 @@ func (b insiderListBody) WriteText(w io.Writer) error {
 			tenant = "*"
 		}
 		fmt.Fprintf(tw, "%s\t%s\t%s\t%d\t%s\t%d / %d\n",
-			e.ID, e.StartedAt.Format(time.RFC3339), tenant,
+			e.ID, e.StartedAt.UTC().Format(time.RFC3339), tenant,
 			e.Findings, highest,
 			e.BaselineEvents, e.TargetEvents)
 	}

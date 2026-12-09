@@ -40,8 +40,10 @@ The --include-older-than flag bounds the walk: useful for
 "show me windows from the last 30 days".
 
 Output formats:
-  --format json     (default) — JSON body, the v1 contract.
-  --format markdown — forensics-grade GFM Markdown rendering.
+  -o text      compact summary (the default on a terminal).
+  -o json      JSON body, the v1 contract (the default off a terminal).
+  -o markdown  forensics-grade GFM Markdown report
+               (e.g. -o markdown > report.md).
 
 Read-only; safe at any cadence.`,
 		Args:         cobra.ExactArgs(1),
@@ -56,8 +58,7 @@ Read-only; safe at any cadence.`,
 	}
 	c.Flags().StringVar(&repoURL, "repo", "", "repository URL (required)")
 	_ = c.MarkFlagRequired("repo")
-	c.Flags().StringVar(&format, "format", "json",
-		"output format for the report body: json | markdown")
+	deprecatedReportFormatFlag(c.Flags(), &format)
 	c.Flags().StringVar(&includeOlderThan, "include-older-than", "",
 		"limit the walk to backups within this duration (e.g. 30d, 90d); empty = all")
 	return c
@@ -120,6 +121,12 @@ func (b windowsReportBody) MarshalJSON() ([]byte, error) {
 	return stdjson.Marshal(b.WindowsReport)
 }
 
+// WriteMarkdown renders the full Markdown report; the markdown renderer
+// uses it for `-o markdown`.
+func (b windowsReportBody) WriteMarkdown(w io.Writer) error {
+	return recovery.RenderWindowsMarkdown(w, b.WindowsReport)
+}
+
 // WriteText renders the windows report to w, choosing markdown when format
 // is "markdown" and the compact summary otherwise.
 func (b windowsReportBody) WriteText(w io.Writer) error {
@@ -134,8 +141,8 @@ func writeWindowsSummary(w io.Writer, r *recovery.WindowsReport) error {
 	fmt.Fprintf(bw, "recovery windows — %s/%s\n", r.URL, r.Deployment)
 	fmt.Fprintf(bw, "  Windows: %d\n", r.Coverage.WindowCount)
 	if !r.Coverage.EarliestRecoverableTime.IsZero() {
-		fmt.Fprintf(bw, "  Earliest: %s\n", r.Coverage.EarliestRecoverableTime.Format(time.RFC3339))
-		fmt.Fprintf(bw, "  Latest:   %s\n", r.Coverage.LatestRecoverableTime.Format(time.RFC3339))
+		fmt.Fprintf(bw, "  Earliest: %s\n", r.Coverage.EarliestRecoverableTime.UTC().Format(time.RFC3339))
+		fmt.Fprintf(bw, "  Latest:   %s\n", r.Coverage.LatestRecoverableTime.UTC().Format(time.RFC3339))
 	}
 	if r.Coverage.WindowsWithGaps > 0 {
 		fmt.Fprintf(bw, "  ✗ Windows with WAL gaps: %d (total %d bytes)\n",
@@ -162,7 +169,7 @@ func writeWindowsSummary(w io.Writer, r *recovery.WindowsReport) error {
 			walMark, gapMark)
 	}
 	fmt.Fprintln(bw)
-	fmt.Fprintln(bw, "Use --format markdown for the full report.")
+	fmt.Fprintln(bw, "Use -o markdown for the full report.")
 	_, err := io.WriteString(w, strings.TrimRight(bw.String(), "\n"))
 	return err
 }

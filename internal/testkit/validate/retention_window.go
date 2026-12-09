@@ -14,6 +14,22 @@ import (
 // until ctx ends. See LoopOptions.RetentionInterval for why retention is
 // fleet-wide.
 func runRetentionWindows(ctx context.Context, cells []CellRuntime, gate *retentionGate, opts LoopOptions, emit func(Event)) {
+	// A negative quiesce means "wait without a bound" (a fleet whose backups
+	// outlast any fixed bound). Truly unbounded is unsound: one stuck backup
+	// (a cell wedged mid-backup for hours) holds the gate pending forever,
+	// which blocks EVERY cell's enter() and freezes the whole fleet until the
+	// run deadline. Bound it to a fraction of the window cadence so a stuck op
+	// defers the window (gc retries next window) instead of stalling the run.
+	quiesce := opts.RetentionQuiesceTimeout
+	if quiesce < 0 {
+		quiesce = 2 * opts.RetentionInterval
+		if quiesce < 10*time.Minute {
+			quiesce = 10 * time.Minute
+		}
+		if quiesce > 45*time.Minute {
+			quiesce = 45 * time.Minute
+		}
+	}
 	t := time.NewTicker(opts.RetentionInterval)
 	defer t.Stop()
 	st := newRetentionState(cells, opts.RetentionMaxDeferrals)
@@ -23,7 +39,7 @@ func runRetentionWindows(ctx context.Context, cells []CellRuntime, gate *retenti
 			return
 		case <-t.C:
 		}
-		runRetentionWindow(ctx, cells, gate, opts.RetentionQuiesceTimeout, window, st, emit)
+		runRetentionWindow(ctx, cells, gate, quiesce, window, st, emit)
 	}
 }
 
@@ -124,10 +140,69 @@ func runRetentionWindow(ctx context.Context, cells []CellRuntime, gate *retentio
 		})
 	}
 
+	// backupCommitter is the narrow view of the runtimes that can say
+	// whether a backup has committed. It is NOT part of the
+	// RetentionApplier interface because the test fakes don't model
+	// the keystore; a runtime without it always rotates as before.
+	type backupCommitter interface{ BackupCommitted() bool }
+	// repoCorruptor is the narrow view of the runtimes that record when they
+	// last injected a repository-corruption fault. It is NOT part of the
+	// RetentionApplier interface because the test fakes don't model
+	// corruption tracking; a runtime without it always scores rotate/gc
+	// failures as before.
+	type repoCorruptor interface{ HasRepoCorruption() bool }
+
+	// expectedDetection reports whether a rotate/gc failure on c is the
+	// product detecting a repository corruption this cell itself injected.
+	// The corruption is persistent (a NoRecovery fault, never reverted), so
+	// while the cell has a repo-corruption on record a rotate/gc that trips
+	// over the poisoned manifest is the success signal — the product
+	// catching the corruption — not a retention failure. Mirrors the restore
+	// path's verify_refused_injected_corruption exclusion.
+	expectedDetection := func(c CellRuntime) bool {
+		rc, ok := c.(repoCorruptor)
+		return ok && rc.HasRepoCorruption()
+	}
+	// repoHasCorruption is the repository-wide version: `repo gc` collects
+	// references across the WHOLE shared repository, so a corrupted manifest
+	// from ANY cell in the fleet (not just the cell running the gc) can make
+	// it fail. A corruption is persistent (NoRecovery), so while the fleet
+	// has one on record, a gc that trips over the poisoned manifest is the
+	// product detecting the injected corruption, not a retention failure.
+	byName := make(map[string]CellRuntime, len(cells))
+	for _, c := range cells {
+		byName[c.Name()] = c
+	}
+	repoHasCorruption := func(repoCells []string) bool {
+		for _, name := range repoCells {
+			if rc, ok := byName[name].(repoCorruptor); ok && rc.HasRepoCorruption() {
+				return true
+			}
+		}
+		return false
+	}
+
 	var gcCandidates []CellRuntime
 	for _, c := range cells {
 		ra, ok := c.(RetentionApplier)
 		if !ok {
+			continue
+		}
+		if bc, ok := c.(backupCommitter); ok && !bc.BackupCommitted() {
+			// v1.5's rotate is read-only — it loads the signing
+			// keypair, it never mints one (only backup's
+			// LoadOrGenerate does, on the first successful backup).
+			// Rotating a cell whose seed + first backup are still
+			// in flight fails with notfound.signing_key (exit 6),
+			// which a slow-seed fleet hit at the first 15-minute
+			// window and which failed the whole run. Skip the
+			// rotate — there is nothing to rotate yet — but keep
+			// the cell as a gc candidate: gc does not touch the
+			// keystore, and a repository with WAL chunks already
+			// stored by a streamer is collectible.
+			gcCandidates = append(gcCandidates, c)
+			emit(Event{Cell: c.Name(), Op: "retention_rotate_skipped_no_backup",
+				Iteration: window})
 			continue
 		}
 		err := ra.Rotate(ctx)
@@ -137,10 +212,17 @@ func runRetentionWindow(ctx context.Context, cells []CellRuntime, gate *retentio
 		case errors.Is(err, ErrCellNotReady):
 			emit(Event{Cell: c.Name(), Op: "retention_rotate_skipped_cell_down", Iteration: window})
 		case err != nil:
-			fail(c.Name(), "retention_rotate_failed", err)
-		default:
-			gcCandidates = append(gcCandidates, c)
+			if expectedDetection(c) {
+				emit(Event{Cell: c.Name(), Op: "retention_rotate_injected_corruption",
+					Iteration: window, Err: err.Error()})
+			} else {
+				fail(c.Name(), "retention_rotate_failed", err)
+			}
 		}
+		// Whether rotate ran (and succeeded or saw a down cell) or
+		// not, the cell is a gc candidate for its repository; the gc
+		// path re-checks readiness.
+		gcCandidates = append(gcCandidates, c)
 	}
 
 	// gc each repository once, from the first of its cells that is up.
@@ -167,8 +249,13 @@ func runRetentionWindow(ctx context.Context, cells []CellRuntime, gate *retentio
 				emit(Event{Cell: c.Name(), Op: "retention_deferred", Iteration: window, Err: err.Error()})
 				st.deferred(r, window, err.Error(), emit)
 			case err != nil:
-				r.deferred = 0
-				fail(c.Name(), "retention_gc_failed", err)
+				if repoHasCorruption(r.cells) {
+					emit(Event{Cell: c.Name(), Op: "retention_gc_injected_corruption",
+						Iteration: window, Err: err.Error()})
+				} else {
+					r.deferred = 0
+					fail(c.Name(), "retention_gc_failed", err)
+				}
 			default:
 				r.deferred = 0
 				emit(Event{Cell: c.Name(), Op: "retention_ok", Iteration: window})

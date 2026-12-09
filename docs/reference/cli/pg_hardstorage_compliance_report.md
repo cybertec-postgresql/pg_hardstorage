@@ -41,12 +41,13 @@ Window:
             Default: now - 30 days.
   --until   same form. Default: now.
 
-Format:
-  --format json     (default) — JSON body, the v1 contract.
-  --format markdown — forensics-grade Markdown, GFM tables, with
-                      compliance-control hints next to each section
-                      (e.g. SOC 2 CC6.7, ISO 27001 A.8.13). The text
-                      renderer is the same when --output is text.
+Output formats:
+  -o text      compact summary (the default on a terminal).
+  -o json      JSON body, the v1 contract (the default off a terminal).
+  -o markdown  forensics-grade GFM Markdown report with
+               compliance-control hints next to each section
+               (e.g. SOC 2 CC6.7, ISO 27001 A.8.13)
+               (e.g. -o markdown > report.md).
 
 Sections are independently optional via --no-* flags so a fast
 dashboard run skips the expensive walks. Read-only by construction;
@@ -60,18 +61,17 @@ pg_hardstorage compliance report <url> [flags]
 
 ```
       --deployment string   restrict windowed sections to one deployment (repo-wide sections still cover everything)
-      --format string       output format for the report body: json | markdown (default "json")
   -h, --help                help for report
       --no-approvals        skip the approval-workflow section
       --no-backups          skip the backup-activity section
       --no-chain            skip the audit-chain section
       --no-chain-verify     keep the chain section's event/anchor counts but skip the (potentially expensive) full VerifyChain pass
       --no-encryption       skip the encryption-coverage section
-      --no-holds            skip the holds section
+      --no-holds            skip the legal-hold section
       --no-kek-lifecycle    skip the KEK-lifecycle section
       --no-replicas         skip the replica-completeness section
       --no-verification     skip the verification-coverage section
-      --no-worm             skip the WORM section
+      --no-worm             skip the WORM (object-lock retention) section
       --repo string         repository URL (positional <url> also accepted)
       --since string        window start: duration (24h, 30d) or RFC3339 timestamp; default = now - 30d
       --until string        window end: duration or RFC3339 timestamp; default = now
@@ -80,18 +80,14 @@ pg_hardstorage compliance report <url> [flags]
 ### Options inherited from parent commands
 
 ```
-      --airgapped airgapped: strict                                                       refuse outbound endpoints (LLM providers, sinks, OTLP collectors) outside loopback / RFC1918 / explicit airgap.allowlist. Also enabled by PG_HARDSTORAGE_AIRGAPPED=1 or airgapped: strict in the config file.
-  -c, --config string                                                                     path to config file (default: XDG/FHS lookup)
-      --cpu-profile go tool pprof <path>                                                  write a pprof CPU profile to this path for the duration of the command (go tool pprof <path> to analyse). Off when empty.
-      --mem-profile string                                                                write a pprof heap profile to this path at command exit. Off when empty.
-      --no-color                                                                          disable ANSI color in text output
-      --on-error-llm                                                                      on a structured-error failure, drop into the matching LLM helper skill (auto_on_error trigger). Also enabled by PG_HARDSTORAGE_ON_ERROR_LLM=1.
-      --otel-endpoint string                                                              OpenTelemetry OTLP/HTTP endpoint (e.g. http://otel-collector:4318); empty disables tracing
-      --otel-stdout                                                                       also export OpenTelemetry traces to stderr (useful for dev)
-  -o, --output string                                                                     output format: text|json|ndjson|yaml|template|csv|markdown|html|tap|junit|pdf (default: text on TTY, json off-TTY)
-      --profile-port go tool pprof http://127.0.0.1:6060/debug/pprof/profile?seconds=30   if non-zero, expose net/http/pprof on 127.0.0.1:<port> for live profiling of long-running commands (e.g. go tool pprof http://127.0.0.1:6060/debug/pprof/profile?seconds=30). Off when zero.
-  -q, --quiet                                                                             suppress non-essential output
-      --template string                                                                   Go text/template applied when --output template (or implied if --template is set without --output)
+      --airgapped airgapped: strict   refuse outbound endpoints (LLM providers, sinks, OTLP collectors) outside loopback / RFC1918 / explicit airgap.allowlist. Also enabled by PG_HARDSTORAGE_AIRGAPPED=1 or airgapped: strict in the config file.
+  -c, --config string                 path to config file (default: XDG/FHS lookup)
+      --no-color                      disable ANSI color in text output
+      --on-error-llm                  on a structured-error failure, drop into the matching LLM helper skill (auto_on_error trigger). Also enabled by PG_HARDSTORAGE_ON_ERROR_LLM=1.
+      --otel-endpoint string          OpenTelemetry OTLP/HTTP endpoint (e.g. http://otel-collector:4318); empty disables tracing
+  -o, --output string                 output format: text|json|ndjson|yaml|template|csv|markdown|html|tap|junit|pdf (default: text on TTY, json off-TTY)
+  -q, --quiet                         print only warnings, errors and the result: progress and informational events are not shown (sinks and the audit log still get them)
+      --template string               Go text/template applied when --output template (or implied if --template is set without --output)
 ```
 
 ### SEE ALSO

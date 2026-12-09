@@ -75,7 +75,7 @@ const (
 
 // Sample is the per-backup shape the detector consumes. The fields
 // mirror what `list` / `status` already extract from manifests via
-// summarizeManifest. The CLI builds these by walking ManifestStore.
+// list. The CLI builds these by walking ManifestStore.
 type Sample struct {
 	BackupID         string    `json:"backup_id"`
 	Type             string    `json:"type"`

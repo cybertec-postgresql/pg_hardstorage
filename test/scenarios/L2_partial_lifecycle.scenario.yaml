@@ -44,6 +44,7 @@ schema: pg_hardstorage.scenario.v1
 # coincidence.
 requires:
   host_tools: [pg_ctl]
+  host_pg_matches_topology: true
 name: L2-partial-lifecycle
 tier: L2
 description: |

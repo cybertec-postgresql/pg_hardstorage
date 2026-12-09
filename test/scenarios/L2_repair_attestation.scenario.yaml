@@ -7,7 +7,7 @@
 # Leaves covered (gate scope — 2nd touch):
 #   * repair attestation (2nd, --force)
 #   * repair manifest (2nd, --force)
-#   * repair scrub (2nd, smaller --limit)
+#   * repair scrub (2nd, smaller --sample-count)
 #   * repair slot (2nd, --slot override)
 #
 # Wall-clock budget: ~20s.
@@ -17,7 +17,7 @@ name: L2-repair-attestation
 tier: L2
 description: |
   take_backup → repair attestation --force → repair manifest
-  --force → repair scrub --limit 10 → repair slot with
+  --force → repair scrub --sample-count 10 → repair slot with
   --slot override (custom name).
 
 topology:
@@ -61,7 +61,7 @@ steps:
         - "scrub"
         - "--repo"
         - "$REPO"
-        - "--limit"
+        - "--sample-count"
         - "10"
       expect_exit: 0
       timeout: 60s

@@ -216,6 +216,16 @@ func Run(ctx context.Context, sc *scenario.Scenario, opts RunOptions) (*Result, 
 		}
 	}
 
+	if sc.Requires.HostPGMatchesTopology {
+		if reason := hostPGMismatch(sc.Topology.PGVersion); reason != "" {
+			res.Skipped = true
+			res.SkipReason = reason
+			emit(opts.Out, "scenario.skipped", map[string]any{"reason": res.SkipReason})
+			res.finish(opts.Out, artefactDir)
+			return res, nil
+		}
+	}
+
 	dsn := os.Getenv("PG_HARDSTORAGE_TESTKIT_DSN")
 	var topo topology.Topology
 	if !opts.SkipTopology {
@@ -910,4 +920,24 @@ func splitLSN(s string) (hi, lo uint64, ok bool) {
 func dockerImageExistsLocally(ctx context.Context, image string) bool {
 	_, err := dockerInfo(ctx, "image", "inspect", image)
 	return err == nil
+}
+
+// hostPGMismatch returns a skip reason when the host's pg_ctl is not the
+// PostgreSQL major the scenario's topology runs, and "" when they match.
+func hostPGMismatch(want string) string {
+	out, err := exec.Command("pg_ctl", "--version").Output()
+	if err != nil {
+		return fmt.Sprintf("requires pg_ctl %s on PATH: %v", want, err)
+	}
+	// "pg_ctl (PostgreSQL) 17.12 (Debian ...)" -> "17"
+	for _, f := range strings.Fields(string(out)) {
+		if f != "" && f[0] >= '0' && f[0] <= '9' {
+			major, _, _ := strings.Cut(f, ".")
+			if major != want {
+				return fmt.Sprintf("host pg_ctl is PostgreSQL %s but the scenario runs PG %s", major, want)
+			}
+			return ""
+		}
+	}
+	return fmt.Sprintf("cannot read the PostgreSQL major from %q", strings.TrimSpace(string(out)))
 }

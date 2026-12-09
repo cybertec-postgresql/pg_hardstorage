@@ -161,6 +161,11 @@ func isTerminal(w io.Writer) bool {
 // the foreground command continues.
 func installDispatcher(cmd *cobra.Command, _ []string) error {
 	flagOutput, _ := cmd.Flags().GetString("output")
+	if strings.TrimSpace(flagOutput) == "" {
+		// A command-local flag may pick the renderer (a deprecated
+		// --format markdown means -o markdown); an explicit -o wins.
+		flagOutput = impliedOutput(cmd.Flags())
+	}
 	noColor, _ := cmd.Flags().GetBool("no-color")
 	tmpl, _ := cmd.Flags().GetString("template")
 
@@ -172,6 +177,9 @@ func installDispatcher(cmd *cobra.Command, _ []string) error {
 		return err
 	}
 	d := output.NewDispatcher(r, stdout, stderr)
+	if quiet, _ := cmd.Flags().GetBool("quiet"); quiet {
+		d.SetQuiet(true)
+	}
 	// `llm --mcp-server` owns stdout for its JSON-RPC stream: any event
 	// there (the start-up warnings below, whatever the renderer) is a
 	// frame the MCP client cannot parse. Route events to stderr before

@@ -4,7 +4,7 @@
 # show / verify with different strategy/sample inputs.
 #
 # Leaves covered (gate scope — 2nd touch):
-#   * integrity run (2nd, --count + --seed)
+#   * integrity run (2nd, --sample-count + --seed)
 #   * integrity show (2nd, negative)
 #   * integrity verify (2nd, negative)
 #
@@ -14,7 +14,7 @@ schema: pg_hardstorage.scenario.v1
 name: L2-integrity-verify
 tier: L2
 description: |
-  take_backup → integrity run with --count + --seed →
+  take_backup → integrity run with --sample-count + --seed →
   another run with default strategy → negatives.
 
 topology:

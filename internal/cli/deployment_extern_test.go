@@ -29,7 +29,7 @@ func TestDeployment_Add_SkipProbe_Writes(t *testing.T) {
 		"--repo", "file:///tmp/x",
 		"--schedule-backup", "every 6h",
 		"--schedule-rotate", "daily_at 04:00",
-		"--skip-probe",
+		"--skip-preflight",
 		"--output", "json",
 	)
 	if exit != 0 {
@@ -55,7 +55,7 @@ func TestDeployment_Add_DuplicateRequiresYes(t *testing.T) {
 			"deployment", "add", "db1",
 			"--connection", "postgres://x",
 			"--repo", "file:///tmp/x",
-			"--skip-probe",
+			"--skip-preflight",
 			"--output", "json",
 		}, extra...)
 		_, _, exit := runCmd(t, args...)

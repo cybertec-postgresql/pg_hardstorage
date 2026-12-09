@@ -46,9 +46,10 @@ Cost projection (opt-in):
 
 .PP
 Output formats:
-  --format json     (default) — JSON body, the v1 contract.
-  --format markdown — forensics-grade GFM Markdown rendering.
-                      Same shape as compliance report.
+  -o text      compact summary (the default on a terminal).
+  -o json      JSON body, the v1 contract (the default off a terminal).
+  -o markdown  forensics-grade GFM Markdown report
+               (e.g. -o markdown > report.md).
 
 .PP
 Skip flags:
@@ -76,10 +77,6 @@ at any cadence.
 	restrict the forecast to one deployment (fleet rollup still covers all)
 
 .PP
-\fB--format\fP="json"
-	output format for the report body: json | markdown
-
-.PP
 \fB-h\fP, \fB--help\fP[=false]
 	help for forecast
 
@@ -89,11 +86,11 @@ at any cadence.
 
 .PP
 \fB--no-anomalies\fP[=false]
-	skip anomaly detection
+	skip the growth-anomaly pass (sudden growth-rate changes)
 
 .PP
 \fB--no-fleet\fP[=false]
-	skip the fleet rollup
+	skip the fleet-wide rollup across all deployments
 
 .PP
 \fB--price-per-gb-month\fP=0
@@ -118,14 +115,6 @@ at any cadence.
 	path to config file (default: XDG/FHS lookup)
 
 .PP
-\fB--cpu-profile\fP=""
-	write a pprof CPU profile to this path for the duration of the command (\fBgo tool pprof <path>\fR to analyse). Off when empty.
-
-.PP
-\fB--mem-profile\fP=""
-	write a pprof heap profile to this path at command exit. Off when empty.
-
-.PP
 \fB--no-color\fP[=false]
 	disable ANSI color in text output
 
@@ -138,20 +127,12 @@ at any cadence.
 	OpenTelemetry OTLP/HTTP endpoint (e.g. http://otel-collector:4318); empty disables tracing
 
 .PP
-\fB--otel-stdout\fP[=false]
-	also export OpenTelemetry traces to stderr (useful for dev)
-
-.PP
 \fB-o\fP, \fB--output\fP=""
 	output format: text|json|ndjson|yaml|template|csv|markdown|html|tap|junit|pdf (default: text on TTY, json off-TTY)
 
 .PP
-\fB--profile-port\fP=0
-	if non-zero, expose net/http/pprof on 127.0.0.1: for live profiling of long-running commands (e.g. \fBgo tool pprof http://127.0.0.1:6060/debug/pprof/profile?seconds=30\fR). Off when zero.
-
-.PP
 \fB-q\fP, \fB--quiet\fP[=false]
-	suppress non-essential output
+	print only warnings, errors and the result: progress and informational events are not shown (sinks and the audit log still get them)
 
 .PP
 \fB--template\fP=""

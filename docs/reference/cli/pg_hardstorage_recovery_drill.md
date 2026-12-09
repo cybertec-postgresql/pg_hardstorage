@@ -40,12 +40,10 @@ Verify control:
                         the restore-only result.
 
 Output:
-  The global -o/--output picks the encoding, as on every command: text
-  on a terminal, JSON (the v1 contract) off one or with -o json.
-  --format only picks the layout of the text report:
-    --format json     (default) — compact summary.
-    --format markdown — forensics-grade GFM rendering; use it with
-                        -o text (e.g. --format markdown -o text > drill.md).
+  -o text      compact summary (the default on a terminal).
+  -o json      JSON body, the v1 contract (the default off a terminal).
+  -o markdown  forensics-grade GFM Markdown report
+               (e.g. -o markdown > report.md).
 
 The drill requires Docker on the operator host (for the sandbox).
 For Docker-free runs, pass --skip-verify; the report's RTO actual
@@ -60,7 +58,6 @@ pg_hardstorage recovery drill <deployment> [flags]
 ```
       --allow-skip-verify                accept a Partial verdict when pg_verifybackup skips
       --backup-id string                 explicit backup ID to drill against (default: latest)
-      --format string                    layout of the report when the output is text: json (compact summary) | markdown (full GFM report). It does not select JSON: -o/--output does, and -o json always emits the v1 JSON body (default "json")
   -h, --help                             help for drill
       --image string                     override 'postgres:<major>' sandbox image (air-gapped)
       --keep                             keep the temporary target dir after the drill (for inspection)
@@ -69,7 +66,7 @@ pg_hardstorage recovery drill <deployment> [flags]
       --operator string                  record the operator identity in the history entry (free-form; cron jobs typically pass scheduler:<task-id>)
       --pg-major string                  override sandbox PG major version (default: derive from manifest)
       --repo string                      repository URL (required)
-      --rto-seconds int                  RTO target in seconds for actual-vs-target comparison
+      --rto duration                     RTO target as a duration (e.g. 30m, 2h; 0 = none) to compare the drill's actual restore time against
       --skip-verify                      don't run the sandbox verify at all (Docker-free run)
       --tablespace-mapping stringArray   redirect a tablespace: --tablespace-mapping=<old-abs-path>=<new-abs-path> (repeatable). Required when the backup has non-default tablespaces: without it they would be restored to their original absolute paths, overwriting live data on the source host. The mapped dirs are drill scratch: mounted into the verify sandbox at the same path and removed (or, if they pre-existed, emptied) at teardown unless --keep
       --tablespace-mapping-all string    redirect EVERY non-default tablespace under one absolute scratch directory: tablespace <oid> goes to <dir>/<oid> (pgBackRest's --tablespace-map-all), including tablespaces added after the drill was scheduled. An explicit --tablespace-mapping for a tablespace wins. The per-tablespace dirs are drill scratch, cleaned like mapped dirs
@@ -79,18 +76,14 @@ pg_hardstorage recovery drill <deployment> [flags]
 ### Options inherited from parent commands
 
 ```
-      --airgapped airgapped: strict                                                       refuse outbound endpoints (LLM providers, sinks, OTLP collectors) outside loopback / RFC1918 / explicit airgap.allowlist. Also enabled by PG_HARDSTORAGE_AIRGAPPED=1 or airgapped: strict in the config file.
-  -c, --config string                                                                     path to config file (default: XDG/FHS lookup)
-      --cpu-profile go tool pprof <path>                                                  write a pprof CPU profile to this path for the duration of the command (go tool pprof <path> to analyse). Off when empty.
-      --mem-profile string                                                                write a pprof heap profile to this path at command exit. Off when empty.
-      --no-color                                                                          disable ANSI color in text output
-      --on-error-llm                                                                      on a structured-error failure, drop into the matching LLM helper skill (auto_on_error trigger). Also enabled by PG_HARDSTORAGE_ON_ERROR_LLM=1.
-      --otel-endpoint string                                                              OpenTelemetry OTLP/HTTP endpoint (e.g. http://otel-collector:4318); empty disables tracing
-      --otel-stdout                                                                       also export OpenTelemetry traces to stderr (useful for dev)
-  -o, --output string                                                                     output format: text|json|ndjson|yaml|template|csv|markdown|html|tap|junit|pdf (default: text on TTY, json off-TTY)
-      --profile-port go tool pprof http://127.0.0.1:6060/debug/pprof/profile?seconds=30   if non-zero, expose net/http/pprof on 127.0.0.1:<port> for live profiling of long-running commands (e.g. go tool pprof http://127.0.0.1:6060/debug/pprof/profile?seconds=30). Off when zero.
-  -q, --quiet                                                                             suppress non-essential output
-      --template string                                                                   Go text/template applied when --output template (or implied if --template is set without --output)
+      --airgapped airgapped: strict   refuse outbound endpoints (LLM providers, sinks, OTLP collectors) outside loopback / RFC1918 / explicit airgap.allowlist. Also enabled by PG_HARDSTORAGE_AIRGAPPED=1 or airgapped: strict in the config file.
+  -c, --config string                 path to config file (default: XDG/FHS lookup)
+      --no-color                      disable ANSI color in text output
+      --on-error-llm                  on a structured-error failure, drop into the matching LLM helper skill (auto_on_error trigger). Also enabled by PG_HARDSTORAGE_ON_ERROR_LLM=1.
+      --otel-endpoint string          OpenTelemetry OTLP/HTTP endpoint (e.g. http://otel-collector:4318); empty disables tracing
+  -o, --output string                 output format: text|json|ndjson|yaml|template|csv|markdown|html|tap|junit|pdf (default: text on TTY, json off-TTY)
+  -q, --quiet                         print only warnings, errors and the result: progress and informational events are not shown (sinks and the audit log still get them)
+      --template string               Go text/template applied when --output template (or implied if --template is set without --output)
 ```
 
 ### SEE ALSO

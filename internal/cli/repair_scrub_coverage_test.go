@@ -59,7 +59,7 @@ func TestRepairScrub_UnverifiableManifestsExitNonZero(t *testing.T) {
 	w := newReadWorld(t)
 	commitForeignSignedManifest(t, w, "db1")
 
-	stdout, stderr, exit := runCmd(t, "repair", "scrub", "--repo", w.repoURL, "--limit", "0", "-o", "json")
+	stdout, stderr, exit := runCmd(t, "repair", "scrub", "--repo", w.repoURL, "--sample-count", "0", "-o", "json")
 	if exit != int(output.ExitVerifyFailed) {
 		t.Fatalf("exit = %d, want 9 (every manifest was skipped)\nstdout=%s\nstderr=%s", exit, stdout, stderr)
 	}
@@ -84,7 +84,7 @@ func TestRepairScrub_HealWithMissingKEKIsNotClean(t *testing.T) {
 	commitEncryptedBackup(t, hw.readWorld, "db1", "nokek", 1, kek, "local:default", []byte("sealed"))
 
 	stdout, stderr, exit := runCmd(t, "repair", "scrub", "--repo", hw.repoURL,
-		"--limit", "0", "--heal", "--replica", hw.replicaURL, "-o", "json")
+		"--sample-count", "0", "--heal", "--replica", hw.replicaURL, "-o", "json")
 	if exit != int(output.ExitVerifyFailed) {
 		t.Fatalf("exit = %d, want 9 — the only finding is a manifest nobody could read\nstdout=%s\nstderr=%s", exit, stdout, stderr)
 	}
@@ -160,7 +160,7 @@ func TestScrub_EncryptedWALIsNotBitRot(t *testing.T) {
 	putBytesExt(t, w, "wal/db1/00000001/000000010000000000000001.json", raw)
 
 	for _, args := range [][]string{
-		{"repair", "scrub", "--repo", w.repoURL, "--limit", "0", "-o", "json"},
+		{"repair", "scrub", "--repo", w.repoURL, "--sample-count", "0", "-o", "json"},
 		{"repo", "scrub", w.repoURL, "--full", "-o", "json"},
 	} {
 		stdout, stderr, exit := runCmd(t, args...)

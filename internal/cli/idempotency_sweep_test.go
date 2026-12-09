@@ -162,17 +162,26 @@ func seedIdempotencyRepo(t *testing.T, encrypted bool) (repoURL, repoDir string)
 	if _, err := store.SoftDeleteCascade(context.Background(), "db1", "db1.full.old", "manual", "idem-test"); err != nil {
 		t.Fatal(err)
 	}
-	// Orphan chunk, backdated past every floor.
+	// Orphan chunk. It, every chunk and the tombstones are backdated past
+	// every floor: gc judges a tombstone by its mtime, and one written
+	// a moment before the first run could still sit inside the 1ms grace
+	// at the filesystem's timestamp granularity. The first run then kept
+	// the chain live and the second reaped it, failing the comparison
+	// about one run in three.
 	if _, err := cas.PutChunk(context.Background(), []byte("orphan-idem")); err != nil {
 		t.Fatal(err)
 	}
 	old := time.Now().Add(-48 * time.Hour)
-	_ = filepath.WalkDir(filepath.Join(repoDir, "chunks"), func(path string, d os.DirEntry, err error) error {
-		if err == nil && !d.IsDir() {
-			_ = os.Chtimes(path, old, old)
-		}
-		return nil
-	})
+	backdate := func(dir string, match func(string) bool) {
+		_ = filepath.WalkDir(dir, func(path string, d os.DirEntry, err error) error {
+			if err == nil && !d.IsDir() && match(path) {
+				_ = os.Chtimes(path, old, old)
+			}
+			return nil
+		})
+	}
+	backdate(filepath.Join(repoDir, "chunks"), func(string) bool { return true })
+	backdate(filepath.Join(repoDir, "manifests"), func(p string) bool { return strings.HasSuffix(p, ".tombstone") })
 	return repoURL, repoDir
 }
 

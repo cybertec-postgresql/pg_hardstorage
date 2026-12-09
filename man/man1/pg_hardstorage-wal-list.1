@@ -13,7 +13,24 @@ pg_hardstorage-wal-list - List committed WAL segments in the repository
 
 .SH DESCRIPTION
 .PP
-List committed WAL segments in the repository
+list shows the WAL segments committed to the repository for a
+deployment, per timeline, with a gap report.
+
+.PP
+Only COMPLETE segments are listed. \fBwal stream\fR commits a segment once
+PostgreSQL has finished writing it, so the segment PostgreSQL is
+writing right now (the newest file in pg_wal) is never in this list:
+pg_wal showing N segments and the repository N-1 is the expected steady
+state, not a lag. The bytes of that open segment are not lost — the
+replication slot holds them until they are committed — and
+\fBwal stream -v\fR reports how far into it the stream is.
+
+.PP
+On a quiet database a segment can stay open for a long time. To bound
+how long WAL waits before it reaches the repository, set PostgreSQL's
+archive_timeout (it forces a segment switch after that many seconds
+with any activity, also without archive_mode) or call
+pg_switch_wal().
 
 
 .SH OPTIONS
@@ -48,14 +65,6 @@ List committed WAL segments in the repository
 	path to config file (default: XDG/FHS lookup)
 
 .PP
-\fB--cpu-profile\fP=""
-	write a pprof CPU profile to this path for the duration of the command (\fBgo tool pprof <path>\fR to analyse). Off when empty.
-
-.PP
-\fB--mem-profile\fP=""
-	write a pprof heap profile to this path at command exit. Off when empty.
-
-.PP
 \fB--no-color\fP[=false]
 	disable ANSI color in text output
 
@@ -68,20 +77,12 @@ List committed WAL segments in the repository
 	OpenTelemetry OTLP/HTTP endpoint (e.g. http://otel-collector:4318); empty disables tracing
 
 .PP
-\fB--otel-stdout\fP[=false]
-	also export OpenTelemetry traces to stderr (useful for dev)
-
-.PP
 \fB-o\fP, \fB--output\fP=""
 	output format: text|json|ndjson|yaml|template|csv|markdown|html|tap|junit|pdf (default: text on TTY, json off-TTY)
 
 .PP
-\fB--profile-port\fP=0
-	if non-zero, expose net/http/pprof on 127.0.0.1: for live profiling of long-running commands (e.g. \fBgo tool pprof http://127.0.0.1:6060/debug/pprof/profile?seconds=30\fR). Off when zero.
-
-.PP
 \fB-q\fP, \fB--quiet\fP[=false]
-	suppress non-essential output
+	print only warnings, errors and the result: progress and informational events are not shown (sinks and the audit log still get them)
 
 .PP
 \fB--template\fP=""

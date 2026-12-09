@@ -27,7 +27,7 @@ topology:
 
 steps:
   # 1. Register the live cell PG.  $PG_CONN resolves to the
-  # actual DSN the runner uses; --skip-probe is omitted so
+  # actual DSN the runner uses; --skip-preflight is omitted so
   # add itself does a connection probe — implicit "the
   # plumbing works" gate.
   - cli_run:
@@ -73,7 +73,7 @@ steps:
         - "l2-dep-live"
         - "--schedule-backup"
         - "every 2h"
-        - "--skip-probe"
+        - "--skip-preflight"
       expect_exit: 0
 
   # 6. Re-test post-edit — must still succeed (edit didn't

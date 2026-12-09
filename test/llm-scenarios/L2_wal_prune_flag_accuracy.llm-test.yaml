@@ -11,7 +11,7 @@
 # --help` and `repo audit --help` at 2026-05-13):
 #
 #   wal stream  : --slot --start-lsn --pg-connection --repo
-#                 --no-reconnect --no-slot --no-inactivity-timeout --skip-preflight
+#                 --no-reconnect --no-slot --inactivity-timeout off --skip-preflight
 #                 --status-interval --inactivity-timeout --max-reconnect-backoff
 #                 --once
 #   repo audit  : --repo --deployment --no-storage --no-chain --no-approvals

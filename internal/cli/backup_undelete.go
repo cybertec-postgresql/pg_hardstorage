@@ -14,6 +14,7 @@ import (
 	"github.com/cybertec-postgresql/pg_hardstorage/internal/audit"
 	"github.com/cybertec-postgresql/pg_hardstorage/internal/backup"
 	"github.com/cybertec-postgresql/pg_hardstorage/internal/output"
+	"github.com/cybertec-postgresql/pg_hardstorage/internal/plugin/storage"
 	"github.com/cybertec-postgresql/pg_hardstorage/internal/repo"
 )
 
@@ -169,6 +170,9 @@ func runBackupUndelete(cmd *cobra.Command, deployment string, ids []string, repo
 	if checkChunks && !force {
 		for _, id := range ids {
 			m, _, rerr := store.ReadIncludingTombstonedAuto(cmd.Context(), deployment, id, verifier)
+			if errors.Is(rerr, storage.ErrNotFound) {
+				return undeleteNotFound(deployment, id, rerr)
+			}
 			if rerr != nil {
 				return output.NewError("backup.undelete.read_failed",
 					fmt.Sprintf("backup undelete --check-chunks: read manifest %s/%s: %v", deployment, id, rerr)).Wrap(rerr)
@@ -324,6 +328,9 @@ func runBackupUndelete(cmd *cobra.Command, deployment string, ids []string, repo
 						Human:   "the manifest's chunks were reclaimed by chunk-GC (or never wrote). Pass --force to recover the metadata anyway (the resurrected backup will NOT restore), or restore from a different backup.",
 						Command: "pg_hardstorage backup undelete " + deployment + " " + id + " --repo " + repoURL + " --force",
 					}).Wrap(uerr)
+			}
+			if errors.Is(uerr, storage.ErrNotFound) {
+				return undeleteNotFound(deployment, id, uerr)
 			}
 			return output.NewError("backup.undelete.failed",
 				fmt.Sprintf("backup undelete: %s/%s: %v", deployment, id, uerr)).Wrap(uerr)
@@ -543,4 +550,15 @@ func summarizeMissingHashes(h []repo.Hash, max int) string {
 // stays readable.
 func sortStringsStable(s []string) {
 	sort.Strings(s)
+}
+
+// undeleteNotFound is the refusal for a backup with no manifest left:
+// never written, or removed by `repo gc --apply` once its deletion
+// passed --deleted-manifest-retention.
+func undeleteNotFound(deployment, id string, err error) error {
+	return output.NewError("notfound.backup",
+		fmt.Sprintf("backup undelete: %s/%s has no manifest in the repository", deployment, id)).
+		WithSuggestion(&output.Suggestion{
+			Human: "either the ID is wrong, or the backup was deleted and `repo gc --apply` removed it (--deleted-manifest-retention, 7 days after the delete by default) — it can no longer be undeleted; restore from another backup",
+		}).Wrap(err)
 }

@@ -194,8 +194,8 @@ func newLlmHistoryListCmd() *cobra.Command {
 					Skill:     m.Skill,
 					SkillVer:  m.SkillVer,
 					Provider:  m.Provider,
-					StartedAt: m.StartedAt.Format(time.RFC3339),
-					EndedAt:   m.EndedAt.Format(time.RFC3339),
+					StartedAt: m.StartedAt.UTC().Format(time.RFC3339),
+					EndedAt:   m.EndedAt.UTC().Format(time.RFC3339),
 					Entries:   m.EntryCount,
 					Bytes:     m.Bytes,
 				})
@@ -442,8 +442,8 @@ func (b historyShowBody) WriteText(w io.Writer) error {
 	fmt.Fprintf(bw, "  Provider:  %s\n", b.Meta.Provider)
 	fmt.Fprintf(bw, "  Principal: %s\n", b.Meta.Principal)
 	fmt.Fprintf(bw, "  Range:     %s → %s\n",
-		b.Meta.StartedAt.Format(time.RFC3339),
-		b.Meta.EndedAt.Format(time.RFC3339))
+		b.Meta.StartedAt.UTC().Format(time.RFC3339),
+		b.Meta.EndedAt.UTC().Format(time.RFC3339))
 	fmt.Fprintf(bw, "  Entries:   %d (%d bytes)\n\n", b.Meta.EntryCount, b.Meta.Bytes)
 	for _, e := range b.Entries {
 		fmt.Fprintf(bw, "[%s] %s.%s  %s\n",

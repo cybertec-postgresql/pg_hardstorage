@@ -136,7 +136,7 @@ steps:
 
   # === recovery ===
   - cli_run:
-      args: ["recovery","drill","history","$DEPLOYMENT","--repo","$REPO","--format","markdown"]
+      args: ["recovery","drill","history","$DEPLOYMENT","--repo","$REPO","-o","markdown"]
       expect_exit: 0
 
   # === repo ===

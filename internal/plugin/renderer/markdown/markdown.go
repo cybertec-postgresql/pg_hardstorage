@@ -28,6 +28,13 @@
 //     { ... body ... }
 //     ```
 //
+// A successful result whose body implements MarkdownWriter is written
+// as that body's own Markdown document instead (no envelope, no fenced
+// JSON): the report commands (`compliance report`, `forecast`,
+// `recovery readiness|drill|windows|drill history`, `repo replicate
+// verify`, `backup graph`) use this, so `-o markdown` gives their
+// full report.
+//
 // The shape is plain CommonMark with code-fenced JSON for the
 // structured payload. No HTML, no Markdown extensions — works in
 // every common renderer (GitHub, GitLab, Confluence, Bear, Obsidian,
@@ -62,7 +69,20 @@ func (r *Renderer) SupportsTTY() bool { return false }
 func (r *Renderer) Close() error { return nil }
 
 // RenderResult implements output.Renderer.
+// MarkdownWriter is an opt-in interface for result bodies that have a
+// hand-written Markdown rendering. When a successful result's body
+// implements it, RenderResult writes the body's own document instead
+// of the generic envelope.
+type MarkdownWriter interface {
+	WriteMarkdown(w io.Writer) error
+}
+
 func (r *Renderer) RenderResult(w io.Writer, res *output.Result) error {
+	if !res.IsError() {
+		if mw, ok := res.Result.(MarkdownWriter); ok {
+			return mw.WriteMarkdown(w)
+		}
+	}
 	bw := &strings.Builder{}
 	fmt.Fprintf(bw, "# %s\n\n", res.Command)
 	fmt.Fprintf(bw, "*generated %s*\n\n", res.GeneratedAt.UTC().Format(time.RFC3339))

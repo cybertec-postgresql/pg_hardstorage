@@ -256,7 +256,7 @@ func resolveSkillTargetDir() string {
 // would lose snapshots to filename collisions.  Sortable
 // lexicographically up to 9-digit nanos.
 func snapshotFilename(name string, when time.Time) string {
-	stamp := strings.ReplaceAll(when.Format(time.RFC3339), ":", "-")
+	stamp := strings.ReplaceAll(when.UTC().Format(time.RFC3339), ":", "-")
 	return fmt.Sprintf("%s.skill.yaml.%s.%09d", name, stamp, when.Nanosecond())
 }
 
@@ -264,7 +264,7 @@ func snapshotFilename(name string, when time.Time) string {
 // file it replaces.  The `rolledback.` infix keeps it out of
 // snapshotNameRe, so it never becomes a rollback candidate.
 func rolledBackFilename(name string, when time.Time) string {
-	stamp := strings.ReplaceAll(when.Format(time.RFC3339), ":", "-")
+	stamp := strings.ReplaceAll(when.UTC().Format(time.RFC3339), ":", "-")
 	return fmt.Sprintf("%s.skill.yaml.rolledback.%s.%09d", name, stamp, when.Nanosecond())
 }
 

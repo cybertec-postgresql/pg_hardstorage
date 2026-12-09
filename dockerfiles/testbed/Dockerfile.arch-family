@@ -63,8 +63,13 @@ RUN chmod 755 /usr/local/bin/pg_hardstorage \
 # Dockerfile.debian-family for the full rationale.  The uid/gid
 # is pinned to 2000 so the shared file:// repo is readable
 # across every OS family.
+# Arch's sysusers creates `postgres` with its account-expiry field set to 1
+# (expired since 1970), so `su postgres` fails "User account has expired".
+# The soak's recovery path restarts PG via `su postgres -c pg_ctl`, hence
+# the `usermod -e ''` below.
 RUN groupadd -r -g 2000 pgbackup \
  && (getent passwd postgres >/dev/null 2>&1 || useradd -r -s /usr/bin/nologin postgres) \
+ && usermod -e '' postgres \
  && useradd -r -u 2000 -g pgbackup -G postgres -d /var/lib/pg_hardstorage \
         -s /usr/bin/nologin -c "pg_hardstorage agent" pgbackup \
  && install -d -m 0755 -o root     -g root     /etc/pg_hardstorage \
