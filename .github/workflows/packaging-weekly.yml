@@ -57,10 +57,14 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq \
             build-essential debhelper devscripts dh-golang lintian \
-            dh-make fakeroot piuparts debootstrap
+            dh-make fakeroot
       - name: dpkg-buildpackage
         run: dpkg-buildpackage -us -uc -b -d 2>&1 | tail -20
       - name: piuparts cycle
+        # piuparts is no longer packaged for Ubuntu (the runner's apt
+        # has no candidate), so it runs in a Debian stable container.
+        # --privileged: piuparts debootstraps a chroot and mounts /proc
+        # in it. The container has no access to the runner's secrets.
         # --no-eatmydata: don't speed up at the cost of fsync
         # ordering — we want piuparts to catch races that real
         # operators would see.
@@ -68,13 +72,18 @@ jobs:
         # error to warning during initial rollout; promote to
         # hard-fail once the package is clean.
         run: |
-          set -e
-          for deb in ../*.deb; do
-            echo "=== piuparts $deb ==="
-            sudo piuparts --no-eatmydata \
-                          --warn-on-leftovers-after-purge \
-                          "$deb" 2>&1 | tail -100
-          done
+          set -eo pipefail
+          ls -l ../*.deb
+          docker run --rm --privileged -v "$(dirname "$PWD")":/debs:ro debian:stable \
+            bash -ec '
+              export DEBIAN_FRONTEND=noninteractive
+              apt-get update -qq
+              apt-get install -y -qq piuparts debootstrap ca-certificates
+              for deb in /debs/*.deb; do
+                echo "=== piuparts $deb ==="
+                piuparts --no-eatmydata --warn-on-leftovers-after-purge "$deb" 2>&1 | tail -100
+                test "${PIPESTATUS[0]}" -eq 0
+              done'
 
   reprotest:
     # reprotest builds the package twice in deliberately-
