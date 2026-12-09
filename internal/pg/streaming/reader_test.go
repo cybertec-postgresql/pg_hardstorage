@@ -389,3 +389,27 @@ func TestSend_AfterClose(t *testing.T) {
 		t.Errorf("Send after Close should return ErrClosed; got %v", err)
 	}
 }
+
+// A Receive interrupted because the Reader's own context was cancelled
+// is a cancellation, not an inactivity timeout, even when the context
+// passed to Receive has not been told yet. The poke that unblocks the
+// read reaches the connection before a parent's cancellation reaches
+// every child; this used to surface as "inactivity timeout (after 5m0s)"
+// a few milliseconds into a stream.
+func TestReceive_ReaderCtxCancelIsNotInactivityTimeout(t *testing.T) {
+	readerCtx, cancelReader := context.WithCancel(context.Background())
+	defer cancelReader()
+	r, _, _ := pipeReader(t, readerCtx, streaming.Options{InactivityTimeout: time.Hour})
+
+	go func() {
+		time.Sleep(50 * time.Millisecond)
+		cancelReader()
+	}()
+	_, err := r.Receive(context.Background())
+	if errors.Is(err, streaming.ErrInactivityTimeout) {
+		t.Fatalf("got %v; a cancelled reader context is not an inactivity timeout", err)
+	}
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("want context.Canceled, got %v", err)
+	}
+}

@@ -192,6 +192,16 @@ type Reader struct {
 	// cancelWatcher stops the ctx-watcher goroutine.
 	cancelWatcher context.CancelFunc
 	watcherDone   chan struct{}
+	// watchCtx is the context the watcher goroutine waits on (the one
+	// given to New, plus Close). classifyReadError consults it because
+	// the watcher can poke the read deadline a moment before the
+	// caller's own ctx reports Done.
+	watchCtx context.Context
+
+	// deadline is the inactivity deadline of the Receive in flight, nil
+	// when the watchdog is off. A timeout that arrives before it was not
+	// the watchdog.
+	deadline atomic.Pointer[time.Time]
 
 	// inactivity is the live InactivityTimeout (ns). Starts at
 	// opts.InactivityTimeout; SetInactivityTimeout may change it from
@@ -261,6 +271,7 @@ func newFromConn(ctx context.Context, conn net.Conn, frontend *pgproto3.Frontend
 	r.inactivity.Store(int64(opts.InactivityTimeout))
 	wctx, cancel := context.WithCancel(ctx)
 	r.cancelWatcher = cancel
+	r.watchCtx = wctx
 	go func() {
 		defer close(r.watcherDone)
 		<-wctx.Done()
@@ -307,12 +318,14 @@ func (r *Reader) Receive(ctx context.Context) (pgproto3.BackendMessage, error) {
 		// see issue #12).
 		if inact := time.Duration(r.inactivity.Load()); inact > 0 {
 			deadline := time.Now().Add(inact)
+			r.deadline.Store(&deadline)
 			if err := r.netConn.SetReadDeadline(deadline); err != nil {
 				return nil, fmt.Errorf("streaming: SetReadDeadline: %w", err)
 			}
 		} else {
 			// Clear any deadline a previous Receive set, in case the
 			// caller flips InactivityTimeout to negative mid-stream.
+			r.deadline.Store(nil)
 			if err := r.netConn.SetReadDeadline(time.Time{}); err != nil {
 				return nil, fmt.Errorf("streaming: clear ReadDeadline: %w", err)
 			}
@@ -403,6 +416,18 @@ func (r *Reader) classifyReadError(ctx context.Context, err error) error {
 		// was cancelled. Distinguish by re-checking ctx.
 		if cerr := ctx.Err(); cerr != nil {
 			return cerr
+		}
+		// The poke that interrupts a read when a context is cancelled
+		// can reach the connection before that cancellation reaches ctx
+		// (a parent cancels its children one at a time). A timeout
+		// before our own deadline, or with no deadline set, can only be
+		// such a poke: report the cancellation, not an inactivity
+		// timeout that never had time to elapse.
+		if dl := r.deadline.Load(); dl == nil || time.Now().Before(*dl) {
+			if cerr := r.watchCtx.Err(); cerr != nil {
+				return cerr
+			}
+			return context.Canceled
 		}
 		return fmt.Errorf("%w (after %s)", ErrInactivityTimeout, time.Duration(r.inactivity.Load()))
 	}

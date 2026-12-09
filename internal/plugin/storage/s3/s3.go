@@ -267,6 +267,7 @@ func (p *Plugin) Open(ctx context.Context, cfg storage.StorageConfig) error {
 	if err != nil {
 		return fmt.Errorf("s3: load aws config: %w", err)
 	}
+	awsCfg.Retryer = sdkRetryer(awsCfg.RetryMode, awsCfg.RetryMaxAttempts)
 	if awsCfg.Region == "" {
 		// AWS S3 needs a region; S3-compat endpoints often don't
 		// care but we still need SOMETHING for the SDK's signer.

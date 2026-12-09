@@ -9,6 +9,26 @@ on-disk and on-the-wire schema (backup manifests, configuration, output JSON,
 and the on-disk chunk envelope): an agent built against a given schema version
 keeps reading that version for at least 24 months after a successor lands.
 
+## [Unreleased]
+
+### Fixed
+
+- **S3: a store that answers 503 often no longer aborts the backup**
+  (#108). The AWS SDK's retry quota (500 tokens, 5 per retry, shared by
+  every request) ran dry after about 100 retries against Backblaze B2,
+  and every later request then failed at once with "retry quota
+  exceeded". The client now has no retry quota; `AWS_MAX_ATTEMPTS` and
+  the backoff bound the retries, and `AWS_RETRY_MODE=adaptive` keeps its
+  rate limiter. `ServiceUnavailable` counts as a throttle, so adaptive
+  mode slows down on it.
+- **`wal stream` no longer reports "inactivity timeout (after 5m0s)" when
+  it is cancelled.** A cancellation could reach the connection before the
+  context of the read in progress, and the interrupted read was reported
+  as the watchdog firing, a few milliseconds into the stream.
+- **Test harness:** the Patroni topology retries `docker compose up`
+  once with fresh ports and reports the end of compose's output when it
+  fails, not the beginning.
+
 ## [1.7.1] — 2026-12-04
 
 Fixes for #102, #103, #104 and #105, selective database restore (#101),

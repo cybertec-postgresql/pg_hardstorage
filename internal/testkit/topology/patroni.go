@@ -131,6 +131,52 @@ func (p *patroniLocalDocker) Up(ctx context.Context, opts UpOptions) error {
 	// on container names.
 	p.projectName = "pg-hs-patroni-" + filepath.Base(dir)
 
+	// The ports are allocated by binding ":0" and closing the listener,
+	// so another process can claim one before compose does. That, or
+	// the daemon failing to create a container under load, makes
+	// `compose up` fail within a second. Retry once with fresh ports;
+	// a second failure is reported with the tail of compose's output,
+	// where its error line is.
+	const upAttempts = 2
+	for attempt := 1; ; attempt++ {
+		err := p.composeUp(ctx)
+		if err == nil {
+			break
+		}
+		_ = p.Down(context.Background())
+		if attempt >= upAttempts || ctx.Err() != nil {
+			return err
+		}
+		// Down removes the compose dir; start over in a fresh one.
+		dir, merr := os.MkdirTemp("", "pg_hardstorage-patroni-")
+		if merr != nil {
+			return fmt.Errorf("patroni: mkdir tempdir: %w", merr)
+		}
+		p.composeDir = dir
+		p.composeFile = filepath.Join(dir, "docker-compose.yaml")
+		p.projectName = "pg-hs-patroni-" + filepath.Base(dir)
+	}
+
+	if err := p.resolveContainers(ctx); err != nil {
+		_ = p.Down(context.Background())
+		return err
+	}
+
+	if err := p.waitForLeader(ctx, patroniLeaderWaitTimeout); err != nil {
+		// Capture compose logs into the artefact dir before we
+		// tear down — the leader-wait timing-out is the single
+		// most common bring-up failure and reading
+		// /tmp/.../patroni-up.log is the operator's first move.
+		_ = p.dumpLogs(filepath.Join(p.composeDir, "patroni-up.log"))
+		_ = p.Down(context.Background())
+		return err
+	}
+	return nil
+}
+
+// composeUp allocates a port pair per node, writes the compose file and
+// runs `docker compose up -d`. The caller tears down on error.
+func (p *patroniLocalDocker) composeUp(ctx context.Context) error {
 	// Allocate one (PG, Patroni-REST) port pair per node.  We
 	// bind to ":0" and read the OS-assigned port — the kernel
 	// recycles those ports promptly after we close the listener,
@@ -156,7 +202,6 @@ func (p *patroniLocalDocker) Up(ctx context.Context, opts UpOptions) error {
 	}
 
 	if err := p.writeCompose(); err != nil {
-		_ = p.Down(context.Background())
 		return err
 	}
 
@@ -164,25 +209,10 @@ func (p *patroniLocalDocker) Up(ctx context.Context, opts UpOptions) error {
 		"-f", p.composeFile, "up", "-d")
 	combined, err := cmd.CombinedOutput()
 	if err != nil {
-		_ = p.Down(context.Background())
 		return fmt.Errorf("patroni: docker compose up: %w (output: %s)",
 			err, truncateForLog(combined, 512))
 	}
 
-	if err := p.resolveContainers(ctx); err != nil {
-		_ = p.Down(context.Background())
-		return err
-	}
-
-	if err := p.waitForLeader(ctx, patroniLeaderWaitTimeout); err != nil {
-		// Capture compose logs into the artefact dir before we
-		// tear down — the leader-wait timing-out is the single
-		// most common bring-up failure and reading
-		// /tmp/.../patroni-up.log is the operator's first move.
-		_ = p.dumpLogs(filepath.Join(dir, "patroni-up.log"))
-		_ = p.Down(context.Background())
-		return err
-	}
 	return nil
 }
 
@@ -514,7 +544,7 @@ func truncateForLog(b []byte, n int) string {
 	if len(b) <= n {
 		return string(b)
 	}
-	return string(b[:n]) + "..."
+	return "..." + string(b[len(b)-n:])
 }
 
 // _ ensures strconv stays imported — used by ad-hoc
