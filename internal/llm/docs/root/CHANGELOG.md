@@ -9,7 +9,11 @@ on-disk and on-the-wire schema (backup manifests, configuration, output JSON,
 and the on-disk chunk envelope): an agent built against a given schema version
 keeps reading that version for at least 24 months after a successor lands.
 
-## [Unreleased]
+## [1.7.2] — 2026-12-09
+
+A fix for backups to stores that answer 503 often (#108) and for a
+misreported cancellation in `wal stream`. Nothing on disk or on the
+wire changes.
 
 ### Fixed
 
