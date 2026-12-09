@@ -50,6 +50,7 @@ import (
 	"fmt"
 	"math"
 	"math/rand"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -151,6 +152,7 @@ func TestChaosSoak_RestoreProof(t *testing.T) {
 		t.Fatalf("cluster up: %v", err)
 	}
 	defer p.Down(context.Background())
+	retainWALOnEveryNode(t, p)
 
 	var hosts []string
 	for _, n := range p.nodes {
@@ -857,4 +859,47 @@ func forceWALSegments(ctx context.Context, p *patroniLocalDocker, n int) {
 		}
 		return
 	}
+}
+
+// retainWALOnEveryNode sets wal_keep_size through Patroni's dynamic
+// configuration, so every node keeps the WAL a streamer may still need
+// after a failover.
+//
+// Why: the churn workload checkpoints every two seconds, and a standby
+// recycles WAL at each checkpoint (Spilo keeps next to none). The
+// permanent slot is recreated at the promotion point, so it protects
+// nothing from before it. After a compound storm (etcd paused and the
+// leader killed, repeatedly) the streamer can then be asked for a
+// segment no node has, and "wal.start_before_slot_restart_lsn" ends it
+// for good. That refusal is the product being right about lost WAL,
+// but how far the streamer falls behind is a matter of timing, so
+// the soak failed on some runs and passed on others (green on
+// 2026-08-18, red on 08-19 and 08-20, red again 2026-12-09 at timeline
+// 11). The soak's subject is the streamer's behaviour across
+// failovers, not how long Spilo happens to hold WAL; an operator who
+// streams from an HA cluster sets this too.
+func retainWALOnEveryNode(t *testing.T, p *patroniLocalDocker) {
+	t.Helper()
+	body := `{"postgresql":{"parameters":{"wal_keep_size":"2GB"}}}`
+	var lastErr error
+	for _, n := range p.nodes {
+		req, err := http.NewRequest(http.MethodPatch,
+			fmt.Sprintf("http://127.0.0.1:%d/config", n.patroniPort), strings.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Content-Type", "application/json")
+		resp, err := (&http.Client{Timeout: 15 * time.Second}).Do(req)
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		_ = resp.Body.Close()
+		if resp.StatusCode == http.StatusOK {
+			t.Logf("patroni config: wal_keep_size=2GB (via node %s)", n.service)
+			return
+		}
+		lastErr = fmt.Errorf("PATCH /config on %s: %s", n.service, resp.Status)
+	}
+	t.Fatalf("could not set wal_keep_size through Patroni: %v", lastErr)
 }

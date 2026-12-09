@@ -405,14 +405,17 @@ jobs:
     name: test (race)
     runs-on: ubuntu-24.04
     needs: [vet]
-    timeout-minutes: 15
+    # 8 to 9.5 minutes on a normal runner; one slow runner took over 15
+    # and the job was cancelled with no failing test. internal/repo and
+    # internal/cli alone run about 10 minutes under -race on a busy host.
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
           go-version: ${{ env.GO_VERSION }}
           cache: true
-      - run: go test -race -count=1 -timeout=10m ./...
+      - run: go test -race -count=1 -timeout=20m ./...
 
   # Storage-backend CONTRACT gate against REAL servers — the
   # zero-tolerated-failures policy (integrity program #2). The suite
