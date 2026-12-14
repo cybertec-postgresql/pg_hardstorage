@@ -397,34 +397,52 @@ func Drill(ctx context.Context, repoURL string, deployment string, opts DrillOpt
 			manifest.BackupID, len(outside), strings.Join(outside, ", "))
 	}
 
-	// The mapped tablespace dirs are drill scratch as much as
-	// targetDir: the restore fills them, the sandbox must see them,
-	// and teardown must remove them. Record which already existed
-	// (restore's pre-flight only lets an EMPTY one through) so
-	// teardown deletes what the drill created and merely empties what
-	// the operator pre-created.
-	//
-	// Only MAPPED destinations are ever cleaned: a mapping that covers
-	// just some tablespaces leaves the others at their recorded paths,
-	// which may be live data and are never the drill's to delete.
 	tsDirs := restore.TablespaceDestinations(manifest, opts.TablespaceRemap)
-	scratch := opts.TablespaceRemap.AppliedPaths()
-	if !opts.KeepTargetDir && len(scratch) > 0 {
-		preexisting := map[string]bool{}
-		for _, dir := range scratch {
-			if _, err := os.Lstat(dir); err == nil {
-				preexisting[dir] = true
-			}
-		}
+	original := make(map[string]bool)
+	for _, dir := range restore.NonDefaultTablespaces(manifest) {
+		original[filepath.Clean(dir)] = true
+	}
+	var created []string
+	var borrowed []string
+	restoreSucceeded := false
+	if !opts.KeepTargetDir {
 		defer func() {
-			for _, dir := range scratch {
-				if preexisting[dir] {
+			for _, dir := range created {
+				_ = os.RemoveAll(dir)
+			}
+			if restoreSucceeded {
+				for _, dir := range borrowed {
 					_ = clearDirContents(dir)
-				} else {
-					_ = os.RemoveAll(dir)
 				}
 			}
 		}()
+	}
+	for _, dir := range tsDirs {
+		if original[filepath.Clean(dir)] {
+			return nil, fmt.Errorf("recovery drill: tablespace destination %q is an original source path; map every tablespace to scratch space", dir)
+		}
+		if err := os.MkdirAll(filepath.Dir(dir), 0o700); err != nil {
+			return nil, err
+		}
+		switch err := os.Mkdir(dir, 0o700); {
+		case err == nil:
+			created = append(created, dir)
+		case !errors.Is(err, os.ErrExist):
+			return nil, err
+		default:
+			info, err := os.Lstat(dir)
+			if err != nil || !info.IsDir() {
+				return nil, fmt.Errorf("recovery drill: tablespace destination %q must be an empty directory", dir)
+			}
+			entries, err := os.ReadDir(dir)
+			if err != nil {
+				return nil, err
+			}
+			if len(entries) != 0 {
+				return nil, fmt.Errorf("recovery drill: tablespace destination %q is not empty", dir)
+			}
+			borrowed = append(borrowed, dir)
+		}
 	}
 
 	// Phase 3: restore.
@@ -464,6 +482,7 @@ func Drill(ctx context.Context, repoURL string, deployment string, opts DrillOpt
 		finish()
 		return report, nil
 	}
+	restoreSucceeded = true
 	restorePhase.OK = true
 	restorePhase.Note = fmt.Sprintf("restored %d files (%d bytes, %d chunks)",
 		res.FileCount, res.BytesWritten, res.ChunksFetched)

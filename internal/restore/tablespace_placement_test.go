@@ -3,6 +3,7 @@ package restore_test
 import (
 	"context"
 	"crypto/rand"
+	"errors"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -99,6 +100,25 @@ func TestRestore_NonDefaultTablespace_LandsAtLocation(t *testing.T) {
 	}
 
 	target := filepath.Join(t.TempDir(), "restored")
+	denied := errors.New("outside restore roots")
+	_, err = restore.Restore(context.Background(), restore.Options{
+		RepoURL: repoURL, Deployment: m.Deployment, BackupID: m.BackupID,
+		TargetDir: target, Verifier: verifier, AllowOverwrite: true,
+		CheckTablespaceDestination: func(path string) error {
+			if path != tsLocation {
+				t.Errorf("checked %q, want %q", path, tsLocation)
+			}
+			return denied
+		},
+	})
+	if !errors.Is(err, denied) {
+		t.Fatalf("restore wrote without permission: %v", err)
+	}
+	for _, path := range []string{target, tsLocation} {
+		if _, err := os.Stat(path); !os.IsNotExist(err) {
+			t.Fatalf("restore wrote %q before checking its write policy: %v", path, err)
+		}
+	}
 	if _, err := restore.Restore(context.Background(), restore.Options{
 		RepoURL:    repoURL,
 		Deployment: "db1",

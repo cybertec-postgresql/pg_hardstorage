@@ -8,6 +8,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"sort"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -79,6 +81,14 @@ func listDir(t *testing.T, dir string) []string {
 //     created.
 func TestIntegration_BootTest_PrivateAuthAndNoPollution(t *testing.T) {
 	dir := localSCRAMBackup(t)
+	version, err := os.ReadFile(filepath.Join(dir, "PG_VERSION"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	major, err := strconv.Atoi(strings.TrimSpace(string(version)))
+	if err != nil {
+		t.Fatalf("parse backup PG_VERSION %q: %v", version, err)
+	}
 	autoConfBefore, err := os.ReadFile(filepath.Join(dir, "postgresql.auto.conf"))
 	if err != nil {
 		t.Fatal(err)
@@ -96,9 +106,10 @@ func TestIntegration_BootTest_PrivateAuthAndNoPollution(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 	res, err := postverify.Verify(ctx, postverify.Options{
-		Mode:         postverify.ModeRequired,
-		DataDir:      dir,
-		StartTimeout: 60 * time.Second,
+		Mode:           postverify.ModeRequired,
+		DataDir:        dir,
+		PGMajorVersion: major,
+		StartTimeout:   60 * time.Second,
 		// A restore_command that always reports "not archived": the
 		// backup embeds the WAL it needs to reach consistency.
 		RepoURL:     "file:///nonexistent",

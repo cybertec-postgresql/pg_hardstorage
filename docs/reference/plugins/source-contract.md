@@ -18,15 +18,14 @@ managed-disk).
 
 !!! warning "Forward-looking contract"
     The Source tier is **not yet refactored into a
-    pluggable interface**.  v1.0 ships a single
+    pluggable interface**.  The current release ships a single
     streaming-backup implementation in
     `internal/backup/runner/` whose orchestration is hard-
     coded.  The interface signature below is the SPEC's
     target shape (see `SPEC.md` "Plugin model"); the
-    refactor lands in v1.0.
+    refactor has no scheduled release.
 
-    Tier-2 source plugins go through the same gRPC
-    protocol as the other tiers — see
+    The proposed Tier-2 source interface reserves an enum value in
     `proto/plugin/v1/plugin.proto`
     `enum PluginTier::PLUGIN_TIER_SOURCE` (reserved; no
     service rpcs yet).
@@ -34,7 +33,7 @@ managed-disk).
 ## Interface (target)
 
 ```go
-// internal/plugin/source/source.go (planned v1.0)
+// internal/plugin/source/source.go (planned)
 
 package source
 
@@ -137,15 +136,15 @@ proprietary CDC).
 | Component | Status |
 | --- | --- |
 | Interface signature | TARGETED — see SPEC.md "Plugin model" |
-| Tier-1 streaming-backup as a plugin | Planned v1.0 |
-| Tier-1 pgincr17 as a plugin | Planned v1.0 |
-| Tier-1 snapshot as a plugin | Planned v1.0 |
+| Tier-1 streaming-backup as a plugin | Planned |
+| Tier-1 pgincr17 as a plugin | Planned |
+| Tier-1 snapshot as a plugin | Planned |
 | Tier-2 gRPC service for SOURCE | Reserved enum value; no RPCs in proto v1 |
-| Cross-version PG (PG 14+) source matrix | Tracked in `test/matrix.yaml` |
+| Cross-version PG (PG 14+) source matrix | See the PostgreSQL compatibility CI matrix |
 
 ## Further reading
 
-- `SPEC.md` "Plugin model" — the v1.0 target shape.
+- `SPEC.md` "Plugin model" — the target shape.
 - `internal/backup/runner/` — current pre-refactor
   implementation.
 - `proto/plugin/v1/plugin.proto` — the Tier-2 contract

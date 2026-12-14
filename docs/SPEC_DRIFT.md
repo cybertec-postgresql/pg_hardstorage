@@ -26,7 +26,6 @@ work, deferred to v29.
 
 | # | Area | Drift |
 | --- | --- | --- |
-| 2 | Crypto cipher | SPEC says **AES-256-GCM-SIV** is the default cipher; `internal/plugin/encryption/aesgcm/` only implements plain AES-256-GCM.  Either implement RFC 8452 or tighten SPEC. |
 | 5 | Source plugin | SPEC promises a `SourcePlugin` interface; no Go code exists (the empty `internal/plugin/source/` directory has been removed; the SPEC promise stands).  Forward-looking shape documented in `docs/reference/plugins/source-contract.md`. |
 | 12 | K8s integrations | **Partially closed in v1.1.**  pgBackRest, Barman, and WAL-G shims now ship as standalone binaries (`pg-hardstorage-{pgbackrest,barman,walg}`) — architecture changed from the SPEC's `agent --*-shim` flag form to segregated drop-in binaries (deliberate; see [compat/README.md](https://github.com/cybertec-postgresql/pg_hardstorage/tree/main/compat)).  CNPG-I provider remains genuinely deferred — still v0.5 work. |
 | 4 (revised) | Crypto package layout | SPEC describes detailed envelope behaviour but the implementation lives in `internal/plugin/encryption/`.  The empty `internal/crypto/envelope/` and `internal/crypto/fips/` stub directories have been removed; no code change needed but the **product call** remains: do we want a top-level `internal/crypto/` namespace eventually, or is `internal/plugin/encryption/` the right home permanently? |
@@ -54,10 +53,9 @@ work, deferred to v29.
 
 ## Recommended resolution
 
-The 4 remaining items split as:
+The 3 remaining items split as:
 
-- **Implement** — match the code to the SPEC (2 items: #2,
-  #5)
+- **Implement** — match the code to the SPEC (item #5)
 - **Decide and document** — needs a product call (2 items:
   #4-revised, #12)
 

@@ -52,6 +52,7 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"os/user"
 	"path/filepath"
 	"regexp"
 	"strconv"
@@ -133,10 +134,8 @@ type Options struct {
 	// future Docker-fallback image tag.
 	PGMajorVersion int
 
-	// PGUser is the OS user the cluster was initdb'd under.
-	// Default: "postgres".  When pg_ctl is run by the same
-	// user that owns DataDir, this isn't needed; it's an
-	// override for unusual setups.
+	// PGUser overrides the database role used by the boot probe.
+	// An empty value tries postgres and the current operating system user.
 	PGUser string
 
 	// StartTimeout caps how long we wait for postmaster to
@@ -218,9 +217,6 @@ var ErrNoEnvironment = errors.New("postverify: no PG runtime available (install 
 func Verify(ctx context.Context, opts Options) (*Result, error) {
 	if opts.Mode == "" {
 		opts.Mode = ModeAuto
-	}
-	if opts.PGUser == "" {
-		opts.PGUser = "postgres"
 	}
 	if opts.StartTimeout <= 0 {
 		// 180s (was 60s) because a freshly-restored cluster
@@ -534,11 +530,9 @@ func Verify(ctx context.Context, opts Options) (*Result, error) {
 	// the source's peer mapping nor a scram password matters; TCP is
 	// not listening at all. psql still gets -w (--no-password) so a
 	// misconfiguration errors out instead of prompting (issue #85).
-	socketDSN := fmt.Sprintf("postgres:///postgres?host=%s&port=%d&user=%s&sslmode=disable",
-		url.QueryEscape(workDir), port, url.QueryEscape(opts.PGUser))
-	dsn, dsnKind, err := pickProbeDSN(ctx, psql, socketDSN, "")
+	dsn, dsnKind, err := probeRestoreRole(ctx, psql, workDir, port, opts.PGUser)
 	if err != nil {
-		return res, fmt.Errorf("postverify: SELECT 1: %w", err)
+		return res, fmt.Errorf("postverify: SELECT 1: %w (use --start-check-user to select a database role)", err)
 	}
 	res.QueriesRan++
 	res.ProbeDSNKind = dsnKind
@@ -898,6 +892,30 @@ func probeSelect1(ctx context.Context, psql, dsn string) error {
 // reporter's issue (#85) was that the TCP-only path triggered a
 // scram-sha-256 password prompt against the source's pg_hba.conf
 // even though the local socket would have authenticated cleanly.
+func probeRestoreRole(ctx context.Context, psql, socket string, port int, role string) (string, string, error) {
+	roles := []string{role}
+	if role == "" {
+		roles = []string{"postgres"}
+		if current, err := user.Current(); err == nil && current.Username != "postgres" {
+			roles = append(roles, current.Username)
+		}
+	}
+	var failures error
+	for _, role := range roles {
+		dsn := fmt.Sprintf("postgres:///postgres?host=%s&port=%d&user=%s&sslmode=disable",
+			url.QueryEscape(socket), port, url.QueryEscape(role))
+		dsn, kind, err := pickProbeDSN(ctx, psql, dsn, "")
+		if err == nil {
+			return dsn, kind, nil
+		}
+		failures = errors.Join(failures, err)
+		if ctx.Err() != nil {
+			break
+		}
+	}
+	return "", "", failures
+}
+
 func pickProbeDSN(ctx context.Context, psql, socketDSN, tcpDSN string) (string, string, error) {
 	sockErr := probeSelect1(ctx, psql, socketDSN)
 	if sockErr == nil {

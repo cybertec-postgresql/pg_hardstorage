@@ -3,6 +3,8 @@ package agent
 import (
 	"context"
 	"crypto/rand"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -138,5 +140,16 @@ func TestRestoreExecutor_RestoreRoots_GateEveryWriteRoot(t *testing.T) {
 				t.Fatalf("want a restore-roots / normalisation refusal; got %v", err)
 			}
 		})
+	}
+}
+
+func TestRestoreRootsRejectsSymlinkOutsideRoot(t *testing.T) {
+	root := t.TempDir()
+	link := filepath.Join(root, "tablespace")
+	if err := os.Symlink(t.TempDir(), link); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	if err := checkRestoreWriteRoot("resolved tablespace", filepath.Join(link, "new"), []string{root}); err == nil {
+		t.Fatal("an existing symlink moved the restore outside the permitted root")
 	}
 }

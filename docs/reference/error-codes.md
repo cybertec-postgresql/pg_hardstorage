@@ -69,6 +69,7 @@ Common leaf shapes:
 | `usage.conflicting_flags`, `usage.conflicting_targets` | Mutually-exclusive flags both set |
 | `usage.unsupported_flag` | A flag the chosen mode cannot honour, refused instead of silently dropped — e.g. `restore --control-plane` with `--preview` (there is no remote preview; it would run a real restore), `--require-threshold-attestation`, `--start-check`, `--kms-config` or `--chain-staging-root` |
 | `usage.bad_tablespace_mapping` | A `--tablespace-mapping` / API `tablespace_mapping` entry is malformed, not normalised, or (control plane) outside `restore_roots` |
+| `conflict.manifest_mutation` | Manifest cleanup or undelete is already in progress for this deployment |
 | `usage.threshold_below_policy` | `approval request --threshold` is below the operator minimum (`PG_HARDSTORAGE_APPROVAL_MIN_THRESHOLD`, default 2) |
 | `usage.unknown_output_format`, `usage.unknown_policy`, `usage.unknown_scheme`, `usage.unknown_shell` | Enum-shaped value out of set |
 | `usage.interactive_needs_text` | Interactive `init` wizard under a structured `--output`; pass `--yes` with the answers as flags, or use `-o text` |

@@ -257,6 +257,9 @@ func validateRecovery(r Recovery) error {
 	if set > 1 {
 		return errors.New("recovery: at most one of TargetLSN, TargetTime, TargetName may be set")
 	}
+	if set == 0 && !r.StandbyMode && r.Action != "" && r.Action != "promote" {
+		return errors.New("recovery: pause and shutdown require an explicit recovery target")
+	}
 	if r.StandbyMode && set > 0 {
 		return errors.New("recovery: StandbyMode is mutually exclusive with TargetLSN/TargetTime/TargetName (a hot standby has no stop point)")
 	}
@@ -306,11 +309,13 @@ func buildAutoConfBlock(r Recovery) string {
 
 	fmt.Fprintf(&b, "recovery_target_inclusive = %t\n", r.Inclusive)
 
-	action := r.Action
-	if action == "" {
-		action = "pause"
+	if r.TargetLSN != "" || !r.TargetTime.IsZero() || r.TargetName != "" {
+		action := r.Action
+		if action == "" {
+			action = "pause"
+		}
+		fmt.Fprintf(&b, "recovery_target_action = %s\n", quoteSQL(action))
 	}
-	fmt.Fprintf(&b, "recovery_target_action = %s\n", quoteSQL(action))
 
 	timeline := r.Timeline
 	if timeline == "" {

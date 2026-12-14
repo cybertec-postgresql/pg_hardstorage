@@ -319,6 +319,10 @@ func runBackupUndelete(cmd *cobra.Command, deployment string, ids []string, repo
 		}
 		if uerr != nil {
 			emitAudit(id, uerr)
+			if errors.Is(uerr, backup.ErrBackupInProgress) {
+				return output.NewError("conflict.manifest_mutation",
+					"backup undelete: another manifest cleanup or undelete is in progress for this deployment; retry after it finishes").Wrap(uerr)
+			}
 			var cm *backup.UndeleteChunksMissingError
 			if errors.As(uerr, &cm) {
 				return output.NewError("conflict.chunks_missing",

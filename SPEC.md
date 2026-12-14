@@ -583,17 +583,16 @@ Audit of the original design surfaced these missing pieces. Many are now impleme
 
 ## Encryption & compliance
 
-**Three-layer envelope:**
+A configured KEK wraps a 256-bit data encryption key. Backups and WAL
+segments in the same repository that share a KEK reference reuse the same
+DEK so previously archived chunks remain decryptable after deduplication.
+Chunk encryption uses **AES-256-GCM** with a fresh random 96-bit nonce for
+each encryption. See [envelope encryption](docs/explanation/envelope-encryption.md).
 
-1. **Repository KEK (RKEK)** — held in configured KMS (AWS KMS, GCP KMS, Azure Key Vault, Vault Transit, or local AES-256-GCM with passphrase for dev). Reference stored in `HSREPO`.
-2. **Backup DEK (BDEK)** — 256-bit random per backup, wrapped by RKEK. Stored in `manifest.json.encryption.wrapped_dek`.
-3. **Per-chunk key**: `Kc = HKDF-SHA256(BDEK, info=chunk_hash)`. Cipher: **AES-256-GCM-SIV** (RFC 8452, nonce-misuse resistant) by default; AES-256-GCM with random 96-bit nonce in FIPS mode (BoringCrypto doesn't yet ship GCM-SIV).
-
-**Per-tenant KEK** is mandatory architecture (single-org users get a default tenant). This makes **GDPR crypto-shred** a one-line operation:
-```
-pg_hardstorage kms shred --tenant T --reason "GDPR Art. 17 request #4421"
-```
-Schedules KMS deletion of T's KEK; backups stay bit-for-bit but become unrecoverable. Audit log entry with attestation is the compliance artifact.
+`pg_hardstorage kms shred` destroys the resolved **local** KEK after approval,
+typed keyring confirmation, and explicit acknowledgement. Use `--dry-run`
+to inspect which backups depend on that key. Destroy provider-managed keys
+through the provider’s own key lifecycle controls.
 
 **KEK rotation.** `pg_hardstorage kms rotate` walks all manifests, decrypts wrapped_DEK with old KEK, rewraps with new KEK, atomically rewrites manifest. Chunks are not re-encrypted. Old KEK retired after grace.
 
@@ -768,7 +767,7 @@ pg_hardstorage
 ├── notify        add slack <webhook> | add email | add pagerduty | list | remove
 ├── rotate        [<deployment>]                 # apply retention now
 ├── repo          init | check | gc | compact | usage | replicate | set-mode | scrub
-├── repair        manifest | chunks | wal | slot | index | attestation | scrub
+├── repair        manifest | chunks | slot | index | attestation | scrub
 ├── gameday       run | schedule | report     # opt-in chaos automation
 ├── runbook       generate <deployment> --scenario corruption | dr | upgrade | failover | repo-loss | kms-loss
 ├── wal           push | fetch | list | repair    # mostly internal
@@ -786,9 +785,7 @@ pg_hardstorage
 ├── fleet         search --query 'table:public.orders lsn>0/...'
 ├── server        # run control plane
 ├── agent         # run agent (Patroni configured per-deployment in YAML)
-├── llm           [chat] | ask "<q>" | explain <cmd> | restore <dep> | incident <dep> | runbook <scenario> | postmortem <id> | --mcp-server | --on-error
-│                 # plus: skill list | skill show <name> | skill lint <file> | skill test <file> | skill install <name>
-│                 #       skill rollback <name> | reload-skills | export-session <id> | show-context
+├── llm           chat | ask "<q>" | explain <cmd> | doctor | skill | history | export-session <id>
 ├── completion    bash | zsh | fish
 └── version
 ```
@@ -1330,8 +1327,8 @@ Three options, in order of likelihood:
  2. Restore to LSN 0/30001A0 (just after the gap) on TLI 3 — same ~3 minutes
     lost but on the post-failover timeline; preferred if your application has
     already adapted to the new TLI.
- 3. Investigate the gap (we may have WAL on the rewound primary) — I can run
-    `pg_hardstorage repair wal --gaps --source node-A` to attempt recovery.
+ 3. Investigate the gap with `pg_hardstorage wal gaps db1`. If a missing
+    segment exists on another node, archive it with `pg_hardstorage wal push db1 <segment-file>`.
 
 Which would you like to try? (I can also explain any of these in more detail,
 or pull up runbook R6 for context.)
@@ -1405,7 +1402,7 @@ But the safety stack around `execute_command` is non-negotiable:
 1. **The LLM never bypasses RBAC.** It runs as a real principal with a real token. Tokens are JIT, time-boxed, and scoped to the operator's permissions — the LLM can't ask for more than the human could do directly.
 2. **Pre-flight `--preview` first** for every suggested mutation. If preview fails, we never reach execute.
 3. **Confirmation block** in the chat — exact command, what changes, RTO/blast-radius estimate, big visible YES/NO. The LLM cannot fake this; it's rendered by our code, not by the model.
-4. **Type-the-command for the most destructive ops.** `kms shred`, `repo gc --delete`, `backup delete --force` require the user to literally type the command name to confirm.
+4. **Destructive operations follow their CLI confirmation gates.** For example, `repo gc` requires `--apply` to delete, and `kms shred` requires approval, the literal keyring directory, and `--yes`.
 5. **n-of-m approval** still applies. The LLM can invite a second approver via the configured Sinks (drop a Slack message, open a Jira ticket).
 6. **Anomaly refusal.** If the LLM proposes a command that's wildly inconsistent with the just-prior context (e.g. user asked about restore, LLM proposes `kms shred`), the safety layer refuses with a structured event, audited.
 7. **Full audit.** The entire conversation is logged as audit events: prompts, tool calls, responses, executed commands. Same WORM-bucket destination as everything else. Post-incident review can replay the whole 3am session.
@@ -1545,7 +1542,7 @@ LLM proposes -> preview_command runs (always) -> result rendered to user
 
 There is **no path** by which the LLM's textual suggestion turns into an executed command without `preview_command` succeeding and the user explicitly confirming. The LLM cannot construct strings that bypass this — `execute_command` validates that the *exact* string was just shown by `preview_command` in this same turn (sliding-window match, replay-protected). If preview is stale or absent, execute refuses.
 
-For destructive operations (`kms shred`, `repo gc --delete`, `backup delete --force`, `repo wipe`), confirmation is **typed**, not pressed. The user must type the literal command string. The LLM cannot type for them.
+Destructive operations use the confirmation and approval flags described in their CLI help. The LLM cannot supply human approval.
 
 ### Accountability & evidence ("if it goes wrong, the audit shows what happened")
 
@@ -1628,15 +1625,10 @@ This is the kind of accountability the rest of the system already has for backup
 ### Pre-defined sessions / skill modes
 
 ```
-pg_hardstorage llm                                     # interactive chat, read-only
-pg_hardstorage llm --on-error                          # auto-launches with the failed-cmd context loaded
-pg_hardstorage llm restore <deployment>                # restore-decision skill: pick backup, target, time
-pg_hardstorage llm incident <deployment>               # incident-response skill: gather state, draft report
-pg_hardstorage llm explain <command>                   # explain a CLI invocation; no tool calls; cheap
-pg_hardstorage llm ask "<question>"                    # one-shot question, exit-on-answer; pipe-friendly (-o ndjson)
-pg_hardstorage llm runbook <scenario>                  # generate a bespoke runbook for this cluster
-pg_hardstorage llm postmortem <incident-id>            # synthesize a postmortem from audit log + chat history
-pg_hardstorage llm --mcp-server                        # MCP stdio server for external clients
+pg_hardstorage llm chat                                # interactive chat, read-only
+pg_hardstorage --on-error-llm <command>                # launch a matching skill after a structured error
+pg_hardstorage llm explain <command>                   # explain a CLI invocation
+pg_hardstorage llm ask "<question>"                     # one-shot question, exit-on-answer
 ```
 
 > **GUI is out of scope for pg_hardstorage.**  This binary is
@@ -1670,20 +1662,13 @@ When the LLM is uncertain, it has a tool: `escalate_to_human(channel, summary)`.
 
 > Are my backups GDPR-shred-ready?
 < Yes — your deployment db1 uses tenant 'default' with KEK at aws-kms://…/abc123. To
-  shred a specific tenant, run `pg_hardstorage kms shred --tenant <id>`. You currently
-  have one tenant; if you want per-customer crypto-shred, you'll need to migrate to
-  a multi-tenant configuration. I can show you how — should I?
+  retire that provider-managed KEK through the provider’s key lifecycle controls.
+  First confirm every backup and other workload that depends on the key.
 
 > WAL lag is 47 minutes. What now?
-< I'm running doctor for you… the slot is intact, lag is climbing, and the agent log
-  shows a sustained S3 5xx storm for the last 51 minutes (47 successful retries).
-  The circuit breaker hasn't tripped yet. Two paths:
-   1. Wait — circuit breaker will trip at 60 minutes, automatically failing over to
-      replica region. Cleaner; about 13 minutes to wait.
-   2. Manually fail over now: `pg_hardstorage repo replicate --activate-secondary`.
-      Riskier if the secondary region is also affected; let me check it.
-  [check_secondary_region]: secondary region S3 is healthy.
-  Recommend option 2 if you can't afford another 13 minutes of WAL lag. Should I run it?
+< Check the slot, the archive frontier, and the repository’s storage errors
+  before choosing a recovery plan. Confirm the affected time window with
+  `pg_hardstorage wal gaps db1` and follow the WAL-gap runbook if needed.
 ```
 
 ### Phasing
@@ -1846,9 +1831,9 @@ Current packaging ships hand-rolled `.deb`/`.rpm` via goreleaser. Distro-native 
 
 ---
 
-## Test infrastructure — `pg_hardstorage testkit`
+## Test infrastructure — `pg_hardstorage_testkit`
 
-Testing this kind of system properly means reproducing realistic fleet topology, exercising every supported (OS × PG × filesystem × Patroni × arch) cell, generating workload that's deterministic enough to assert "yes, at 22:00:34 UTC the database had exactly 1,000,000 rows in `users` and a content digest of `md5:abc123…`", and injecting failures at every layer. We ship this as a *first-class component* — `pg_hardstorage testkit` — under the same Apache 2.0 license. Internal teams, fleet operators, and downstream packagers all use it for their own validation; we use it ourselves for CI.
+Testing this kind of system properly means reproducing realistic fleet topology, exercising every supported (OS × PG × filesystem × Patroni × arch) cell, generating workload that's deterministic enough to assert "yes, at 22:00:34 UTC the database had exactly 1,000,000 rows in `users` and a content digest of `md5:abc123…`", and injecting failures at every layer. We ship this as a *first-class component* — `pg_hardstorage_testkit` — under the same Apache 2.0 license. Internal teams, fleet operators, and downstream packagers all use it for their own validation; we use it ourselves for CI.
 
 ### Design principles
 
@@ -1858,7 +1843,7 @@ Testing this kind of system properly means reproducing realistic fleet topology,
 4. **Tiered CI cost.** Lvl-1 smoke runs on every PR in 5 minutes; Lvl-5 pre-release covers the full matrix overnight. Each tier's scope is declared in the scenario file, not in CI YAML.
 5. **Reproducibility over coverage.** A bug report compiles to a scenario file the user can hand back; we re-run it and reproduce the failure exactly.
 
-### `pg_hardstorage testkit` binary
+### `pg_hardstorage_testkit` binary
 
 A separate static binary (built from the same repo, sharing internal packages) so testing dependencies don't bloat the production binary. Lives at `cmd/pg_hardstorage_testkit/`.
 
@@ -2019,7 +2004,7 @@ Operations are pluggable: each `op` is a small Go function in `internal/testkit/
 
 The generator emits a sidecar file `<scenario>.checkpoints.ndjson` that is the ground-truth record of what existed at each LSN/wallclock. Restore-verify compares against this file.
 
-For your concrete example: `pg_hardstorage testkit load checkpoint show --at "22:00 UTC" --scenario oltp.yaml` returns:
+For your concrete example: A checkpoint record for 22:00 UTC can contain:
 
 ```json
 {
@@ -2134,14 +2119,11 @@ cleanup:
 
 Every injection is recorded in the test artifact so a post-mortem shows exactly which fault was active when an assertion fired.
 
-### Differential testing
+### Differential testing design
 
-```
-$ pg_hardstorage testkit differential run --scenario oltp.yaml \
-      --against pgbackrest --against walg
-```
-
-Same load, same topology, three tools take backups in parallel. Each restores into its own target. The testkit then computes table-level digests across all three restored databases. They must match (modulo timestamps and the like — the assertion engine has a "byte-equivalent except metadata" mode). Catches our regressions and gives us reasoning about parity.
+A differential scenario would apply the same load and topology to pgBackRest,
+WAL-G, and pg_hardstorage, then compare the restored tables’ digests.
+The current testkit runs compatibility scenarios using its scenario runner.
 
 ### CI architecture
 
@@ -2158,7 +2140,7 @@ A real-time dashboard (Grafana, fed by the testkit pushgateway) shows pass/fail 
 ### Reproducibility from a bug report
 
 ```
-$ pg_hardstorage testkit reproduce --bug-report bug-1234.scenario.yaml
+$ pg_hardstorage_testkit scenario run bug-1234.scenario.yaml
 ```
 
 A user (or our LLM helper, after grounding from a customer's logs) emits a scenario file from a real failure. Anyone with `testkit` can reproduce locally. We require a bug report to include a runnable scenario before we accept it as a regression test target — this turns "weird intermittent thing in prod" into "here is a green-then-red commit set" within hours.
@@ -2307,7 +2289,7 @@ reflects what is actually implemented today vs what remains.
 - **3am sim**: scripted "tired operator" recovery from a synthetic failure within target RTO, using only `pg_hardstorage doctor` + suggested commands. Pass = recovery without docs.
 - **Big-DB soak**: 1 TB synthetic dataset, full backup → kill -9 mid-backup → resume → restore → `pg_amcheck` clean. (1 TB stands in for 100+ TB in CI; production validation on real customer data.)
 - **Operator demo**: `kind` + CloudNativePG + our CNPG-I provider; `kubectl apply -f hsbackup.yaml` lands a backup in MinIO; `kubectl apply -f hsrestore.yaml` restores it.
-- **Compliance demo**: WORM-locked bucket + per-tenant KEK; `pg_hardstorage kms shred --tenant T` makes T's backups unrecoverable; cosign signature on attestation; audit log entry written and signed.
+- **Compliance demo**: Inspect a local KEK’s backup dependencies with `pg_hardstorage kms shred --repo <url> --dry-run` before requesting approval.
 - **Verifier demo**: scheduled job restores yesterday's backup in a Docker sandbox, runs `pg_amcheck` and a `SELECT count(*)`, posts `verification.json` back.
 - **End-to-end demo on bare-metal**: `scripts/devcluster.sh` brings up a 3-node Patroni + MinIO + agents; `pg_hardstorage init`; `pg_hardstorage backup` + `pg_hardstorage restore --to "5 minutes ago"`; both pass.
 - **Self-managed-DB demo**: backup a self-hosted PostgreSQL over the replication protocol (no host access — libpq only). Demonstrates "WAL via DB connection, not URL" works in practice. (Fully-managed DBaaS such as RDS/Aurora/Cloud SQL are NOT a target: they withhold `BASE_BACKUP` / physical replication from customers, so a physical base backup is impossible there.)
@@ -2324,24 +2306,22 @@ reflects what is actually implemented today vs what remains.
 - [internal/cli/init.go](internal/cli/init.go) — interactive setup wizard
 - [internal/cli/restore.go](internal/cli/restore.go) — interactive + preview restore
 - [internal/cli/doctor.go](internal/cli/doctor.go) — self-diagnosis
-- [internal/agent/agent.go](internal/agent/agent.go) — long-lived agent process
-- [internal/backup/orchestrator.go](internal/backup/orchestrator.go)
+- [internal/cli/agent.go](internal/cli/agent.go) — long-lived agent process
+- [internal/backup/runner/runner.go](internal/backup/runner/runner.go)
 - [internal/backup/chunker/fastcdc.go](internal/backup/chunker/fastcdc.go) — FastCDC content-defined chunking
 - [internal/backup/manifest.go](internal/backup/manifest.go) — backup manifest + signing
 - [internal/backup/retention/gfs.go](internal/backup/retention/gfs.go) — GFS retention policy
 - [internal/backup/keystore/keystore.go](internal/backup/keystore/keystore.go) — envelope encryption
-- [internal/restore/orchestrator.go](internal/restore/orchestrator.go)
+- [internal/restore/restore.go](internal/restore/restore.go)
 - [internal/restore/naturaltime/parse.go](internal/restore/naturaltime/parse.go) — "5 minutes ago" parser
 - [internal/restore/checkpoint.go](internal/restore/checkpoint.go) — resumable restore state
 - [internal/repo/cas.go](internal/repo/cas.go) — content-addressed store
 - [internal/repo/layout.go](internal/repo/layout.go) — repository on-disk format
-- [internal/repo/scrub.go](internal/repo/scrub.go) — bit-rot detector + auto-heal
-- [internal/wal/stream/](internal/wal/stream/receiver.go) — physical WAL streaming (primary data plane)
-- [internal/wal/audit/gap.go](internal/wal/audit/gap.go) — WAL gap detector
+- [internal/cli/repo_scrub.go](internal/cli/repo_scrub.go) — bit-rot detector + auto-heal
+- [internal/pg/replication/stream.go](internal/pg/replication/stream.go) — physical WAL streaming (primary data plane)
+- [internal/cli/wal_audit.go](internal/cli/wal_audit.go) — WAL gap detector
 - [internal/wal/follower/coordinator.go](internal/wal/follower/coordinator.go) — Patroni leader-following
 - [internal/wal/timeline/timeline.go](internal/wal/timeline/timeline.go) — timeline history storage
-- [internal/coord/pgadvisory/coord.go](internal/coord/pgadvisory/coord.go) — small-fleet coordination (no etcd)
-- [internal/coord/kubelease/coord.go](internal/coord/kubelease/coord.go) — K8s native coordination
 - [internal/server/routes.go](internal/server/routes.go) — REST API routes
 - [internal/server/server.go](internal/server/server.go) — control plane runtime
 - [internal/plugin/storage/s3/s3.go](internal/plugin/storage/s3/s3.go)
@@ -2365,20 +2345,16 @@ reflects what is actually implemented today vs what remains.
 - [internal/plugin/sink/slack/slack.go](internal/plugin/sink/slack/slack.go)
 - [internal/plugin/sink/webhook/webhook.go](internal/plugin/sink/webhook/webhook.go)
 - [internal/plugin/sink/syslog/syslog.go](internal/plugin/sink/syslog/syslog.go)
-- [internal/doctor/checks.go](internal/doctor/checks.go)
-- [internal/schedule/scheduler.go](internal/schedule/scheduler.go)
-- [internal/tenant/tenant.go](internal/tenant/tenant.go)
-- [internal/runbook/generator.go](internal/runbook/generator.go) — 3am operator runbook generator
+- [internal/schedule/](internal/schedule/)
+- [internal/cli/runbook.go](internal/cli/runbook.go) — 3am operator runbook generator
 - [internal/gameday/scenarios.go](internal/gameday/scenarios.go) — opt-in chaos automation
 - [internal/obs/metrics/](internal/obs/metrics/) — dependency-free Prometheus registry + `/metrics` exposition
-- [internal/obs/resilience/metrics.go](internal/obs/resilience/metrics.go)
 - [internal/fips/fips.go](internal/fips/fips.go) — BoringCrypto FIPS build variant
 - [internal/audit/](internal/audit/) — hash-chained audit log
 - [internal/llm/](internal/llm/) — LLM assistant subsystem (chat, tools, safety, privacy, MCP, skills, evidence)
 - [api/openapi.yaml](api/openapi.yaml) — OpenAPI 3.1 REST API specification
 - [proto/](proto/) — protobuf definitions (gRPC)
-- [ext/pg_hardstorage_archive/](ext/pg_hardstorage_archive/) — C archive_library extension
+- [ext/pg_hardstorage_extension/](ext/pg_hardstorage_extension/) — SQL views for backup state
 
-Planned but not yet implemented (package exists as empty scaffold):
-- [internal/supervisor/](internal/supervisor/) — parent watchdog for agent worker
-- [internal/repair/](internal/repair/) — unified repair toolkit
+Planned components include a parent watchdog for the agent worker. Current
+repair commands are implemented in [internal/cli/repair.go](internal/cli/repair.go).

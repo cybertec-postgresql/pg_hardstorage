@@ -1092,6 +1092,9 @@ func runRepairScrub(cmd *cobra.Command, repoURL string, limit int, heal bool, re
 	// is the diagnostic exit-code path: ExitVerifyFailed + a
 	// suggestion that points at the actual heal command.
 	if !heal {
+		if err := d.Result(output.NewResult(cmd.CommandPath()).WithBody(body)); err != nil {
+			return err
+		}
 		return output.NewError("verify.scrub_mismatch",
 			fmt.Sprintf("repair scrub: %d chunk(s) failed verification", res.MismatchCount)).
 			WithSuggestion(&output.Suggestion{

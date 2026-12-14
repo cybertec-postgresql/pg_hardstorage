@@ -74,10 +74,11 @@ func MkSharedDir(tb testing.TB, pattern string, mode os.FileMode) string {
 }
 
 // ChownAll chowns path recursively inside a helper container, so no
-// host root is needed.
+// host root is needed. The helper uses the same SELinux mode as the boot
+// container so both can access the disposable host fixtures.
 func ChownAll(tb testing.TB, ctx context.Context, path, owner string) {
 	tb.Helper()
-	if out, err := Docker(ctx, "run", "--rm", "-v", path+":/d", "alpine:3.20",
+	if out, err := Docker(ctx, "run", "--rm", "--security-opt", "label=disable", "-v", path+":/d", "alpine:3.20",
 		"chown", "-R", owner, "/d"); err != nil {
 		tb.Fatalf("chown %s to %s: %v\n%s", path, owner, err, out)
 	}
@@ -101,7 +102,10 @@ func Boot(tb testing.TB, ctx context.Context, image, dataDir string, mounts, env
 	ChownAll(tb, ctx, dataDir, "999:999")
 
 	name := fmt.Sprintf("pg-hs-boot-%d", time.Now().UnixNano())
+	// Like the Docker verification sandbox, use the test fixtures without
+	// changing their host SELinux labels.
 	args := []string{"run", "-d", "--name", name, "--user", "999:999",
+		"--security-opt", "label=disable",
 		"-e", "PGDATA=/pgdata",
 		"-v", dataDir + ":/pgdata"}
 	for _, m := range mounts {
@@ -122,10 +126,6 @@ func Boot(tb testing.TB, ctx context.Context, image, dataDir string, mounts, env
 		"-c", "ident_file=/pgdata/pg_ident.conf",
 		"-c", "log_destination=stderr",
 	)
-	if out, err := Docker(ctx, args...); err != nil {
-		tb.Fatalf("boot %s: %v\n%s", image, err, out)
-	}
-	b := &Booted{Name: name, DataDir: dataDir}
 	tb.Cleanup(func() {
 		cctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 		defer cancel()
@@ -133,6 +133,10 @@ func Boot(tb testing.TB, ctx context.Context, image, dataDir string, mounts, env
 		me := fmt.Sprintf("%d:%d", os.Getuid(), os.Getgid())
 		ChownAll(tb, cctx, dataDir, me)
 	})
+	if out, err := Docker(ctx, args...); err != nil {
+		tb.Fatalf("boot %s: %v\n%s", image, err, out)
+	}
+	b := &Booted{Name: name, DataDir: dataDir}
 	return b
 }
 

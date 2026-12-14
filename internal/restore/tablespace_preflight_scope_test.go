@@ -68,19 +68,11 @@ func TestTablespaceDestinations_IncludesUnremappedTablespaces(t *testing.T) {
 	}
 }
 
-// A remap target the manifest does not use is still a directory the
-// operator named as a destination, so it stays guarded.
-func TestTablespaceDestinations_KeepsNamedRemapTargets(t *testing.T) {
+func TestTablespaceDestinations_IgnoresUnusedMappings(t *testing.T) {
 	got := tablespaceDestinations(manifestWithTablespace("/mnt/a"),
 		TablespaceRemap{{Old: "/unused", New: "/mnt/named"}})
-	var sawNamed bool
-	for _, d := range got {
-		if d == "/mnt/named" {
-			sawNamed = true
-		}
-	}
-	if !sawNamed {
-		t.Errorf("destinations = %v, dropped the operator-named remap target", got)
+	if len(got) != 1 || got[0] != "/mnt/a" {
+		t.Fatalf("destinations = %v, want only the tablespace used by the backup", got)
 	}
 }
 

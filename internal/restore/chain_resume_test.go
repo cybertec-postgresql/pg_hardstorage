@@ -18,17 +18,29 @@ import (
 )
 
 func TestChainStagingPath_OperatorPinnedHonoured(t *testing.T) {
-	want := "/srv/pg_hardstorage/staging/db1"
-	got, err := chainStagingPath(Options{
-		ChainStagingRoot: want,
+	root := t.TempDir()
+	opts := Options{
+		ChainStagingRoot: root,
+		RepoURL:          "file:///repo1",
 		Deployment:       "db1",
 		BackupID:         "db1.full.20260501T0900Z",
-	})
+		TargetDir:        "restored",
+	}
+	got, err := chainStagingPath(opts)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got != want {
-		t.Fatalf("operator-pinned path mangled: got %q, want %q", got, want)
+	if filepath.Dir(got) != root {
+		t.Fatalf("chain work directory %q is outside explicit parent %q", got, root)
+	}
+	again, err := chainStagingPath(opts)
+	if err != nil || again != got {
+		t.Fatalf("retry chose %q, %v, want %q", again, err, got)
+	}
+	opts.RepoURL = "file:///repo2"
+	other, err := chainStagingPath(opts)
+	if err != nil || other == got {
+		t.Fatalf("two repositories share a staging directory: %q, %v", other, err)
 	}
 }
 

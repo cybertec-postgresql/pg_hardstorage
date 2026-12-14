@@ -124,7 +124,7 @@ func preflightTimelineHistory(ctx context.Context, sp storage.StoragePlugin, dep
 		fmt.Sprintf("restore: recovery to timeline %q cannot reach the archive's newest timeline: %s missing from both the archive path and the timeline store. PostgreSQL probes history files ascending and STOPS AT THE FIRST MISS, so it would silently end recovery on an older timeline and promote — reporting success while every segment archived on the newer timeline(s) is ignored",
 			timelineWord(recovery.Timeline), strings.Join(names, ", "))).
 		WithSuggestion(&output.Suggestion{
-			Human:   "re-archive the missing history file(s) with `pg_hardstorage wal push " + deployment + " <path/to/NNNNNNNN.history>` (any cluster member's pg_wal usually still has them), or pin --timeline to the highest timeline whose history chain is complete if the newer timelines are genuinely unwanted, or pass --skip-gap-check to accept recovery that silently stops on an older timeline.",
+			Human:   "re-archive the missing history file(s) with `pg_hardstorage wal push " + deployment + " <path/to/NNNNNNNN.history>` (any cluster member's pg_wal usually still has them), or pin --to-timeline to the highest timeline whose history chain is complete if the newer timelines are genuinely unwanted, or pass --skip-gap-check to accept recovery that silently stops on an older timeline.",
 			Command: "pg_hardstorage wal push " + deployment + " <NNNNNNNN.history>",
 		})
 }

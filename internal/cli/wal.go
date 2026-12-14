@@ -1677,6 +1677,9 @@ func runWalStream(cmd *cobra.Command, opts walStreamOptions) error {
 		return err
 	}
 
+	if opts.statusInterval < 0 {
+		return output.NewError("usage.bad_flag", "wal stream: --status-interval must be non-negative").Wrap(output.ErrUsage)
+	}
 	if _, err := resolveDurability(opts.durability); err != nil {
 		return output.NewError("usage.bad_flag", err.Error()).Wrap(output.ErrUsage)
 	}

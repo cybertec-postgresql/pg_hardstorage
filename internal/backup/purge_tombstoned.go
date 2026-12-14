@@ -144,29 +144,100 @@ func (ms *ManifestStore) PurgeExpiredTombstones(ctx context.Context, opts PurgeT
 	for _, dep := range deployments {
 		cands := due[dep]
 		sort.Slice(cands, func(i, j int) bool { return cands[i].backupID < cands[j].backupID })
-		cs, err := ms.loadChainSnapshot(ctx, dep)
-		if err != nil {
+		if err := ms.purgeDeployment(ctx, dep, cands, cutoff, opts, res); err != nil {
 			if ctx.Err() != nil {
 				return res, ctx.Err()
 			}
 			res.Failures = append(res.Failures, fmt.Sprintf("%s: not purged: %v", dep, err))
-			continue
-		}
-		for _, c := range cands {
-			if len(cs.descendants(c.backupID)) > 0 {
-				res.SkippedChain++
-				continue
-			}
-			n, ok := ms.purgeOne(ctx, c, opts.DryRun, &res.Failures)
-			if err := ctx.Err(); err != nil {
-				return res, err
-			}
-			if ok {
-				res.Purged = append(res.Purged, PurgedBackup{Deployment: c.deployment, BackupID: c.backupID, Objects: n})
-			}
 		}
 	}
 	return res, nil
+}
+
+// A single repository-backed lease serializes undelete and manifest purge
+// across processes. Dry runs can inspect a snapshot without taking a lease.
+func (ms *ManifestStore) acquireManifestMutation(ctx context.Context, deployment string) (context.Context, func(), error) {
+	lease, err := acquireLease(ctx, ms.sp, deployment, deployment+"/manifest-mutations", LeaseOptions{})
+	if err != nil {
+		return ctx, nil, fmt.Errorf("backup: manifest mutation for %q: %w", deployment, err)
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		lease.Maintain(ctx, func(error) { cancel() })
+	}()
+	return ctx, func() {
+		cancel()
+		<-done
+		releaseCtx, stop := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer stop()
+		_ = lease.Release(releaseCtx)
+	}, nil
+}
+
+// A live backup needs no writes. A tombstoned backup is rechecked
+// after taking the same lease used by manifest cleanup.
+func (ms *ManifestStore) lockTombstonedManifest(ctx context.Context, deployment, backupID string) (context.Context, func(), bool, error) {
+	dead, err := ms.IsTombstoned(ctx, deployment, backupID)
+	if err != nil || !dead || !ms.sp.Capabilities().ConditionalPut {
+		return ctx, nil, dead, err
+	}
+	ctx, release, err := ms.acquireManifestMutation(ctx, deployment)
+	if err != nil {
+		return ctx, nil, false, err
+	}
+	dead, err = ms.IsTombstoned(ctx, deployment, backupID)
+	return ctx, release, dead, err
+}
+
+func (ms *ManifestStore) purgeDeployment(ctx context.Context, dep string, cands []*purgeCandidate, cutoff time.Time, opts PurgeTombstonedOptions, res *PurgeTombstonedResult) error {
+	if !opts.DryRun {
+		leasedCtx, release, err := ms.acquireManifestMutation(ctx, dep)
+		if err != nil {
+			return err
+		}
+		defer release()
+		ctx = leasedCtx
+	}
+	cs, err := ms.loadChainSnapshot(ctx, dep)
+	if err != nil {
+		return err
+	}
+	for _, c := range cands {
+		if len(cs.descendants(c.backupID)) > 0 {
+			res.SkippedChain++
+			continue
+		}
+		// The initial list can predate our lease. Recheck the marker and
+		// age in case the backup was resurrected or deleted again.
+		t, err := ms.sp.Stat(ctx, c.tombstone.Key)
+		if errors.Is(err, storage.ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		if opts.Grace > 0 && (t.ModTime.IsZero() || t.ModTime.After(cutoff)) {
+			continue
+		}
+		_, err = ms.sp.Stat(ctx, HoldPath(dep, c.backupID))
+		if err == nil {
+			res.SkippedHeld++
+			continue
+		}
+		if err != nil && !errors.Is(err, storage.ErrNotFound) {
+			return err
+		}
+		n, ok := ms.purgeOne(ctx, c, opts.DryRun, &res.Failures)
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if ok {
+			res.Purged = append(res.Purged, PurgedBackup{Deployment: dep, BackupID: c.backupID, Objects: n})
+		}
+	}
+	return nil
 }
 
 // purgeOne removes one candidate: replica, directory contents, tombstone.

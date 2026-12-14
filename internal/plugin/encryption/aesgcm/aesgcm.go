@@ -44,16 +44,10 @@
 //
 // # Why AES-GCM and not AES-GCM-SIV
 //
-// GCM-SIV (RFC 8452) is nonce-misuse resistant and is the SPEC's
-// preferred default, but Go's standard library does not ship it and the
-// third-party options are unaudited. It is NOT implemented in this
-// codebase: encryption.AlgorithmID registers only AlgoNone and
-// AlgoAESGCM. The operator-facing docs describe it correctly as
-// planned; an earlier version of this comment claimed it already
-// shipped "behind an algorithm-selection flag", which was untrue and
-// contradicted every other document.
+// The standard library provides AES-GCM. The chunk envelope registers
+// AlgoNone and AlgoAESGCM. GCM-SIV would require a new algorithm identifier.
 //
-// v0.1 backups encrypted with AES-GCM remain readable forever (the
+// // v0.1 backups encrypted with AES-GCM remain readable forever (the
 // 24-month forward-compat commitment for the on-disk envelope), so
 // adding GCM-SIV later is additive.
 package aesgcm
