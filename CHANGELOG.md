@@ -19,6 +19,7 @@ keeps reading that version for at least 24 months after a successor lands.
 - `restore --to-latest` replays available archived WAL and promotes. `pause` and `shutdown` require an explicit recovery target. Local boot verification accepts `--start-check-user` for clusters with a custom bootstrap role.
 - Control-plane restores validate tablespace mappings. Use explicit `--tablespace-mapping` entries for remote restores. `--tablespace-mapping-all` is available for local restores.
 - `wal stream` rejects a negative `--status-interval`. `repair scrub --heal` reports failures writing its result.
+- SCP and SFTP apply the connection timeout through the SSH handshake, including when reconnecting to a peer that accepts TCP and then stops responding.
 
 ### Documentation
 

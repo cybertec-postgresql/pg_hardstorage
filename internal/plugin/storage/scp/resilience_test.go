@@ -22,6 +22,9 @@ func TestKeepalive_DeadConnectionErrorsInsteadOfHanging(t *testing.T) {
 	srv := startExecServer(t)
 	proxy := startDropProxy(t, srv.addr)
 	p := openExecPlugin(t, proxy.addr, srv.hostPub)
+	p.mu.Lock()
+	p.cfgssh.Timeout = time.Second
+	p.mu.Unlock()
 
 	if _, err := p.Put(context.Background(), "probe", strings.NewReader("alive"), storage.PutOptions{}); err != nil {
 		t.Fatalf("put through live proxy: %v", err)
@@ -51,6 +54,9 @@ func TestReconnect_AfterTeardown_OpsRecover(t *testing.T) {
 	srv := startExecServer(t)
 	proxy := startDropProxy(t, srv.addr)
 	p := openExecPlugin(t, proxy.addr, srv.hostPub)
+	p.mu.Lock()
+	p.cfgssh.Timeout = time.Second
+	p.mu.Unlock()
 
 	if _, err := p.Put(context.Background(), "probe", strings.NewReader("v1"), storage.PutOptions{}); err != nil {
 		t.Fatalf("baseline put: %v", err)

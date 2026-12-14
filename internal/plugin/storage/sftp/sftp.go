@@ -55,7 +55,6 @@ import (
 	"fmt"
 	"io"
 	"iter"
-	"net"
 	"os"
 	"path"
 	"strings"
@@ -68,6 +67,7 @@ import (
 
 	"github.com/cybertec-postgresql/pg_hardstorage/internal/airgap"
 	"github.com/cybertec-postgresql/pg_hardstorage/internal/plugin/storage"
+	"github.com/cybertec-postgresql/pg_hardstorage/internal/plugin/storage/internal/sshconn"
 )
 
 // init registers the "sftp" URL scheme with the storage
@@ -235,23 +235,10 @@ func (p *Plugin) Open(_ context.Context, cfg storage.StorageConfig) error {
 // dialLocked establishes (or re-establishes) the SSH+SFTP connection.
 // Caller holds p.mu.
 func (p *Plugin) dialLocked() error {
-	// Dial the TCP layer ourselves so kernel keepalives are armed
-	// (belt) under the SSH-level keepalive probe (braces, below —
-	// kernel defaults alone take hours to declare a peer dead).
-	raw, err := net.DialTimeout("tcp", p.host, p.cfgssh.Timeout)
+	conn, err := sshconn.Dial(p.host, p.cfgssh)
 	if err != nil {
 		return fmt.Errorf("sftp: dial %s: %w", p.host, err)
 	}
-	if tc, ok := raw.(*net.TCPConn); ok {
-		_ = tc.SetKeepAlive(true)
-		_ = tc.SetKeepAlivePeriod(30 * time.Second)
-	}
-	sc, chans, reqs, err := ssh.NewClientConn(raw, p.host, p.cfgssh)
-	if err != nil {
-		_ = raw.Close()
-		return fmt.Errorf("sftp: dial %s: %w", p.host, err)
-	}
-	conn := ssh.NewClient(sc, chans, reqs)
 	cli, err := newClientBounded(conn, readIdleTimeout)
 	if err != nil {
 		_ = conn.Close()
@@ -979,10 +966,6 @@ func (p *Plugin) ReapStaging(ctx context.Context, olderThan time.Duration) (stor
 	}
 	return st, nil
 }
-
-// Sanity import used to reference the net package symbol via
-// ssh.Dial; kept for clarity that the dependency is intentional.
-var _ = net.Dial
 
 // firstNonEmpty returns the first non-empty argument, or
 // "" if all are empty.  Tiny helper used by the SFTP

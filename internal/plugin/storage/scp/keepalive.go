@@ -22,6 +22,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cybertec-postgresql/pg_hardstorage/internal/plugin/storage/internal/sshconn"
 	"golang.org/x/crypto/ssh"
 )
 
@@ -75,22 +76,10 @@ func startKeepalive(conn *ssh.Client, stop <-chan struct{}, onDead func()) {
 // dialLocked establishes (or re-establishes) the SSH connection and
 // arms its keepalive. Caller holds p.mu.
 func (p *Plugin) dialLocked() error {
-	// Dial TCP ourselves so kernel keepalives are armed underneath the
-	// SSH-level probe.
-	raw, err := net.DialTimeout("tcp", p.host, p.cfgssh.Timeout)
+	conn, err := sshconn.Dial(p.host, p.cfgssh)
 	if err != nil {
 		return fmt.Errorf("scp: dial %s: %w", p.host, err)
 	}
-	if tc, ok := raw.(*net.TCPConn); ok {
-		_ = tc.SetKeepAlive(true)
-		_ = tc.SetKeepAlivePeriod(30 * time.Second)
-	}
-	sc, chans, reqs, err := ssh.NewClientConn(raw, p.host, p.cfgssh)
-	if err != nil {
-		_ = raw.Close()
-		return fmt.Errorf("scp: dial %s: %w", p.host, err)
-	}
-	conn := ssh.NewClient(sc, chans, reqs)
 	if p.kaStop != nil {
 		close(p.kaStop) // retire the previous generation's prober
 	}
