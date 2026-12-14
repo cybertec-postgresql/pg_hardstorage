@@ -172,7 +172,11 @@ func (ms *ManifestStore) acquireManifestMutation(ctx context.Context, deployment
 		<-done
 		releaseCtx, stop := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 		defer stop()
-		_ = lease.Release(releaseCtx)
+		// A transient read or write failure during release must not leave
+		// the deployment locked until the lease expires.
+		if err := lease.Release(releaseCtx); err != nil {
+			_ = lease.Release(releaseCtx)
+		}
 	}, nil
 }
 
