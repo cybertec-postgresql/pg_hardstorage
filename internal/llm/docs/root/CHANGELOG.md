@@ -24,6 +24,10 @@ keeps reading that version for at least 24 months after a successor lands.
 
 - Corrected the CLI reference, man pages, and operator documentation for restore, verification, repair, envelope encryption, KMS rotation, and plugin support.
 
+### Security
+
+- Updated release and package builds to Go 1.26.12 and updated `golang.org/x/net` to v0.64.0 for fixes in HTTP and multipart processing.
+
 ## [1.7.2] — 2026-12-09
 
 A fix for backups to stores that answer 503 often (#108) and for a
