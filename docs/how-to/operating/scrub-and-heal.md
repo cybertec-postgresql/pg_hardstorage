@@ -76,9 +76,8 @@ pg_hardstorage repair scrub --repo file:///srv/pg_hardstorage/repo --sample-coun
 ```
 
 `--sample-count 0` means full scrub. The findings include the
-backup IDs that reference each mismatched chunk — useful when
-you want to know which backups are at risk before deciding
-how to remediate.
+mismatched chunk hashes and the total mismatch count. The result
+includes up to 1,000 hashes.
 
 ### 4. Heal mismatches from a replica
 
@@ -86,7 +85,7 @@ how to remediate.
 pg_hardstorage repair scrub \
     --repo file:///srv/pg_hardstorage/repo \
     --heal --replica file:///srv/pg_hardstorage/repo-replica \
-    --limit 0
+    --sample-count 0
 ```
 
 ```console
@@ -107,13 +106,12 @@ repair scrub
 Heal is **best-effort**: a chunk missing at the replica is
 counted in the result body's `Not at replica` line and the run
 continues with the next mismatch. To preview without writing, run scrub **without**
-`--heal` — it reports every mismatch (exactly what a heal would
-repair) and touches nothing:
+`--heal` — it reports the mismatch count and up to 1,000 hashes without rewriting chunks:
 
 ```bash
 pg_hardstorage repair scrub \
     --repo file:///srv/pg_hardstorage/repo \
-    --limit 0
+    --sample-count 0
 ```
 
 ### 5. After healing — verify

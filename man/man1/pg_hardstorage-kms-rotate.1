@@ -43,10 +43,8 @@ replica do not apply). A segment the backend refuses to overwrite
 needed for it.
 
 .PP
-Chunks are NOT re-encrypted. Per-chunk keys are derived via HKDF
-from the (unchanged) BDEK; rewrapping the DEK leaves every chunk's
-bytes untouched. KEK rotation is O(manifest count), not O(chunk
-count).
+Rotation rewraps the same DEK and leaves the chunk ciphertext unchanged.
+It also updates the repository's shared-DEK record for the new KEK reference.
 
 .PP
 Multi-tenant safety: only manifests with --old-kek-ref are touched.

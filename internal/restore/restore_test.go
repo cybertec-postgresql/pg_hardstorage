@@ -32,7 +32,7 @@ type fixture struct {
 	files    map[string][]byte // path -> body
 }
 
-func newFixture(t *testing.T) *fixture {
+func newFixture(t *testing.T, tablespaces ...backup.Tablespace) *fixture {
 	t.Helper()
 	root := t.TempDir()
 	repoURL := "file://" + root
@@ -103,7 +103,7 @@ func newFixture(t *testing.T) *fixture {
 		Timeline:         1,
 		StartedAt:        time.Now().UTC(),
 		StoppedAt:        time.Now().UTC(),
-		Tablespaces:      []backup.Tablespace{{OID: 1663, Location: "pg_default"}},
+		Tablespaces:      append([]backup.Tablespace{{OID: 1663, Location: "pg_default"}}, tablespaces...),
 		Files:            entries,
 		// Dirs covers the empty PG-required dirs that PG sends as
 		// tar TypeDir entries.  Restore must MkdirAll each one so
@@ -859,7 +859,8 @@ func TestRestore_ForceClearsStaleFiles(t *testing.T) {
 // points at a non-empty external dir is refused (without --force) BEFORE
 // any write, so it can't clobber another cluster's tablespace data.
 func TestRestore_RefusesNonEmptyTablespaceTarget(t *testing.T) {
-	fx := newFixture(t)
+	original := filepath.Join(t.TempDir(), "source_tablespace")
+	fx := newFixture(t, backup.Tablespace{OID: 16384, Location: original})
 	target := t.TempDir() + "/restored"
 	tsTarget := t.TempDir()
 	if err := os.WriteFile(filepath.Join(tsTarget, "foreign_ts_data"), []byte("x"), 0o600); err != nil {
@@ -872,7 +873,7 @@ func TestRestore_RefusesNonEmptyTablespaceTarget(t *testing.T) {
 		BackupID:        "db1.full.20260428T130000Z.0001",
 		TargetDir:       target,
 		Verifier:        fx.verifier,
-		TablespaceRemap: restore.TablespaceRemap{{Old: "/srv/old_ts", New: tsTarget}},
+		TablespaceRemap: restore.TablespaceRemap{{Old: original, New: tsTarget}},
 	})
 	if err == nil {
 		t.Fatal("expected refusal: non-empty tablespace target")

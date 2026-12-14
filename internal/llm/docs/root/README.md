@@ -14,10 +14,11 @@ single static Go binary, PostgreSQL 15–18, Apache 2.0.
 
 **The core idea: continuous WAL streaming is the always-on data
 plane.** A long-running `pg_hardstorage wal stream` process holds a
-physical replication slot and ships every byte of WAL into the
-repository as PostgreSQL writes it. Periodic base backups are just
-the anchor the stream rolls forward from. Daily base backup + a 24/7
-stream = byte-precise point-in-time recovery with no gaps.
+physical replication slot and streams WAL asynchronously to the
+repository. Periodic base backups provide the
+starting point for replay. Point-in-time recovery requires a usable base
+backup and continuous archived WAL through the requested target. WAL
+that never reached the archive can be lost when a source fails.
 
 Everything happens over the **PostgreSQL replication protocol on an
 ordinary libpq connection** — the agent never needs OS access to the
@@ -162,9 +163,9 @@ the whole round-trip end to end.
 - **Point-in-time recovery** to a time, an LSN, or a named restore
   point — with a `--preview` dry-run.
 - **Patroni-aware failover** — four cooperating mechanisms keep the
-  stream gap-free across leader switches.
-- **Drop-in compatibility** with pgBackRest, Barman and WAL-G — the
-  same CLI surface, plus a config translator.
+  stream recover across leader switches and detect archival gaps.
+- **Compatibility shims** for common pgBackRest, Barman and WAL-G
+  commands, plus a config translator.
 - **Kubernetes** — runs as a CronJob / Deployment; verified
   end-to-end against CloudNativePG.
 - Content-addressed **deduplication** (FastCDC, page-aligned splits)
@@ -231,8 +232,8 @@ preflight <deployment>` for setup runbooks and CI gates.
 ## Patroni
 
 `pg_hardstorage` is built for highly-available clusters. When a
-Patroni leader switch happens, four cooperating mechanisms keep the
-WAL stream gap-free:
+Patroni leader switch happens, four mechanisms help preserve WAL
+continuity or report a gap:
 
 - **permanent slots** — the replication slot exists on every node,
   including the one that becomes the new leader;
@@ -252,9 +253,9 @@ and the [failover deep-dive](docs/explanation/patroni-failover-deep-dive.md).
 
 ## Drop-in compatibility: pgBackRest · Barman · WAL-G
 
-Migrating off another tool does not mean rewriting your automation.
-`make build-compat` produces multicall shim binaries that present the
-**same command-line surface** as the tool they replace:
+`make build-compat` builds shims for common pgBackRest, Barman and WAL-G
+commands. The shims accept a subset of each tool’s flags. Check their
+documented command coverage and exit codes before reusing automation.
 
 | Shim | Replaces |
 | --- | --- |
@@ -262,9 +263,8 @@ Migrating off another tool does not mean rewriting your automation.
 | `pg-hardstorage-barman` / `pg-hardstorage-barman-wal-archive` | `barman` / `barman-wal-archive` |
 | `pg-hardstorage-walg` | `wal-g` |
 
-Drop the shim in where the old tool was — in an `archive_command`, a
-cron job, or an operator's container image — and `pg_hardstorage`
-runs underneath. `pg_hardstorage compat translate --from <tool>
+Use the shim in an `archive_command`, cron job, or container image once
+you have checked the invocation against the migration guide. `pg_hardstorage compat translate --from <tool>
 <config-path>` reads an existing `pgbackrest.conf` / `barman.conf` and
 emits a ready-to-review `pg_hardstorage.yml`. See the
 [migration how-to guides](docs/how-to/migration/index.md).

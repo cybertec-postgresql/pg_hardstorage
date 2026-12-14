@@ -61,11 +61,11 @@ PITR (replaying WAL up to a target):
   --to "2026-04-27 09:42 UTC" absolute time, parsed predictably
   --to-lsn 0/3000028          recover up to (and including) this LSN
   --to-name my-restore-point  recover up to a named restore point
-  --to-latest                 recover through ALL archived WAL, then --to-action
-  --to-action pause|promote|shutdown   default pause (safest)
+  --to-latest                 replay to the end of archived WAL and promote
+  --to-action pause|promote|shutdown   explicit target only, default pause
   --to-timeline latest|<N>    default 'latest'
 
-When any of --to / --to-lsn / --to-name is set, recovery.signal is
+When any of --to / --to-lsn / --to-name / --to-latest is set, recovery.signal is
 dropped in the target dir and a recovery_target_* block is appended
 to postgresql.auto.conf. The restore_command points back at this
 binary's wal-fetch shim. Recovery settings a previous restore left in
@@ -109,11 +109,11 @@ download saving). Not available with --preview or --control-plane.`,
 	c.Flags().BoolVar(&opts.forceForeign, "force-foreign", false,
 		"with --force, also overwrite a target that is a DIFFERENT cluster (pg_control system identifier mismatch); the default refuses, to guard against a wrong --target path")
 	c.Flags().StringVar(&opts.chainStagingRoot, "chain-staging-root", "",
-		"directory chain restores use to materialise links (default: derived path under TMPDIR; preserved across retries for resume)")
+		"parent directory for chain restore work (default: TMPDIR; a private subdirectory is preserved across failed attempts)")
 	c.Flags().StringToStringVar(&opts.kmsConfig, "kms-config", nil,
 		"cloud KMS provider config for restoring a cloud-KMS-encrypted backup (e.g. region=eu-central-1,endpoint=...); empty uses ambient credentials")
 	c.Flags().BoolVar(&opts.resetChainStaging, "reset-chain-staging", false,
-		"wipe the chain-staging directory before starting (force a fresh materialise even if a previous attempt's links are present)")
+		"wipe this chain's work directory before starting (preserves other files in the staging parent)")
 	c.Flags().BoolVar(&opts.preview, "preview", false,
 		"plan the restore but do not write anything")
 	c.Flags().StringVar(&opts.verifyMode, "verify", "auto",
@@ -122,6 +122,8 @@ download saving). Not available with --preview or --control-plane.`,
 		"post-restore cluster-start smoke test: auto|off|required|dump (catches empty-dirs / "+
 			"permissions / startup failures that pg_verifybackup cannot)")
 	deprecatedFlagAlias(c.Flags(), "start-check", "verify-restore")
+	c.Flags().StringVar(&opts.startCheckUser, "start-check-user", "",
+		"database role used by the local cluster-start probe (default: try postgres and the current OS user)")
 	c.Flags().StringVar(&opts.toTime, "to", "",
 		"recover up to this time (natural language or RFC3339)")
 	c.Flags().StringVar(&opts.toLSN, "to-lsn", "",
@@ -129,9 +131,9 @@ download saving). Not available with --preview or --control-plane.`,
 	c.Flags().StringVar(&opts.toName, "to-name", "",
 		"recover up to this PostgreSQL named restore point")
 	c.Flags().BoolVar(&opts.toLatest, "to-latest", false,
-		"recover through ALL archived WAL (no point-in-time target): restore_command replays every segment the repository holds on the target timeline, then --to-action applies. This is the ordinary disaster-recovery shape — without it, a plain restore boots with only the WAL bundled in the backup and silently ignores everything archived since.")
-	c.Flags().StringVar(&opts.toAction, "to-action", "pause",
-		"action when target reached: pause|promote|shutdown")
+		"replay to the end of archived WAL and promote (no point-in-time target). This is the ordinary disaster-recovery shape — without it, a plain restore boots with only the WAL bundled in the backup and silently ignores everything archived since.")
+	c.Flags().StringVar(&opts.toAction, "to-action", "",
+		"action at an explicit recovery target: pause (default), promote, or shutdown; --to-latest only supports promote")
 	c.Flags().StringVar(&opts.toTimeline, "to-timeline", "latest",
 		"target timeline: 'latest' or an explicit TLI number")
 	c.Flags().BoolVar(&opts.toExclusive, "to-exclusive", false,
@@ -151,7 +153,7 @@ download saving). Not available with --preview or --control-plane.`,
 	c.Flags().StringVar(&opts.tablespaceMapAll, "tablespace-mapping-all", "",
 		"redirect EVERY non-default tablespace under one absolute parent directory: tablespace <oid> is restored to "+
 			"<dir>/<oid> (pgBackRest's --tablespace-map-all). Covers tablespaces added after the command was scripted; "+
-			"an explicit --tablespace-mapping for a tablespace wins. Example: --tablespace-mapping-all=/restore/tablespaces")
+			"an explicit --tablespace-mapping for a tablespace wins. Local restore only. Example: --tablespace-mapping-all=/restore/tablespaces")
 	c.Flags().StringArrayVar(&opts.dbInclude, "db-include", nil,
 		"restore only this database (name or OID; repeatable); the system databases are always restored and every other "+
 			"database's relation files are written as zero-filled sparse files (drop those databases afterwards). Mutually exclusive with --db-exclude")
@@ -175,10 +177,11 @@ type restoreOpts struct {
 
 	// PITR-related flags. At most one of toTime / toLSN / toName may
 	// be set; runRestore enforces this.
-	toTime   string
-	toLSN    string
-	toName   string
-	toAction string
+	toTime         string
+	toLSN          string
+	toName         string
+	startCheckUser string
+	toAction       string
 	// toLatest enables recovery with NO point-in-time target: replay
 	// every archived WAL segment the repository holds (following
 	// --to-timeline, default latest), then apply --to-action. See
@@ -511,6 +514,7 @@ func runRestore(cmd *cobra.Command, opts restoreOpts) error {
 		ResetChainStaging:   opts.resetChainStaging,
 		Databases:           dbSel,
 		VerifyMode:          opts.verifyRestoreMode,
+		StartCheckUser:      opts.startCheckUser,
 		// pg_verifybackup runs INSIDE Restore, before the boot test:
 		// booting runs recovery in the target (pg_control rewritten,
 		// backup_label consumed), so running it afterwards — as this
@@ -642,15 +646,14 @@ func runRestore(cmd *cobra.Command, opts restoreOpts) error {
 // End-of-archive recovery is opt-in via --to-latest. An earlier
 // version of this comment claimed recovery files were emitted "even
 // when no explicit target is set"; the code below never did that — a
-// plain restore returns nil and writes NO recovery files, so booting
-// it replays only the WAL bundled inside the backup and silently
-// ignores everything archived afterwards. That silence is exactly
+// plain restore returns nil here. The restore engine can fetch WAL needed
+// to reach consistency, then stops at that point. That silence is exactly
 // wrong for the most common DR operation ("give me everything you
 // have"), and a fake far-future --to is not a workaround: PG 13+
 // FATALs with "recovery ended before configured recovery target was
 // reached" when the target outruns the WAL. --to-latest is the honest
 // spelling: recovery.signal + restore_command + no target, which PG
-// defines as replay-to-end-of-archive, then --to-action.
+// defines as replay-to-end-of-archive followed by promotion.
 // targetTime is the pre-parsed --to instant (the caller parses it
 // once and threads it here so the recovery_target_time armed on disk
 // is the exact instant used to resolve the seed backup). It is the
@@ -757,6 +760,15 @@ func validateRestoreTargets(opts *restoreOpts) error {
 	if opts.toLatest && (opts.toLSN != "" || opts.toTime != "" || opts.toName != "") {
 		return output.NewError("usage.conflicting_targets",
 			"restore: --to-latest recovers through ALL archived WAL and cannot be combined with --to, --to-lsn or --to-name").Wrap(output.ErrUsage)
+	}
+	if opts.toLatest {
+		if opts.toAction != "" && opts.toAction != "promote" {
+			return output.NewError("usage.bad_action",
+				"restore: --to-latest always promotes; pause and shutdown require an explicit recovery target").Wrap(output.ErrUsage)
+		}
+		opts.toAction = "promote"
+	} else if opts.toAction == "" {
+		opts.toAction = "pause"
 	}
 	if opts.toLSN != "" {
 		// pglogrepl.ParseLSN tolerates trailing garbage and PG accepts

@@ -53,3 +53,10 @@ func TestBoolArg_RejectsNonBool(t *testing.T) {
 		t.Fatalf("absent = (%v, %v), want (false, nil)", v, err)
 	}
 }
+
+func TestBuildRecoveryFromArgs_ToLatestRejectsShutdown(t *testing.T) {
+	_, err := buildRecoveryFromArgs(map[string]any{"to_latest": true, "to_action": "shutdown"}, time.Time{})
+	if err == nil || !strings.Contains(err.Error(), "always promotes") {
+		t.Fatalf("expected shutdown to be refused, got %v", err)
+	}
+}

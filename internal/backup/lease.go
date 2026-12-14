@@ -194,6 +194,7 @@ var (
 type Lease struct {
 	sp         storage.StoragePlugin
 	deployment string
+	namespace  string
 	ttl        time.Duration
 	now        func() time.Time
 	settle     time.Duration
@@ -235,6 +236,10 @@ func (l *Lease) Reclaimed() *LeaseReclaim { return l.reclaimed }
 // refuse) rather than stale — silently breaking a lease we can't read
 // could clobber a running backup.
 func AcquireBackupLease(ctx context.Context, sp storage.StoragePlugin, deployment string, opts LeaseOptions) (*Lease, error) {
+	return acquireLease(ctx, sp, deployment, deployment, opts)
+}
+
+func acquireLease(ctx context.Context, sp storage.StoragePlugin, deployment, namespace string, opts LeaseOptions) (*Lease, error) {
 	if sp == nil {
 		return nil, errors.New("backup: lease requires a storage plugin")
 	}
@@ -293,7 +298,7 @@ func AcquireBackupLease(ctx context.Context, sp storage.StoragePlugin, deploymen
 		return false, false, ""
 	}
 
-	l := &Lease{sp: sp, deployment: deployment, ttl: ttl, now: now, settle: settle}
+	l := &Lease{sp: sp, deployment: deployment, namespace: namespace, ttl: ttl, now: now, settle: settle}
 
 	// Fast path: atomic create-if-absent.
 	body := l.freshBody(owner)
@@ -332,7 +337,7 @@ func AcquireBackupLease(ctx context.Context, sp storage.StoragePlugin, deploymen
 			"running anywhere, then delete the object %q from the repository",
 			ErrBackupInProgress, existing.Owner,
 			existing.AcquiredAt.Format(time.RFC3339), existing.ExpiresAt.Format(time.RFC3339),
-			backupLeaseKey(deployment))
+			l.objectKey())
 	}
 
 	// Stale: break and retake.
@@ -725,7 +730,7 @@ func (l *Lease) claimBreak(ctx context.Context, victim leaseBody, owner string) 
 // never be read as having established it.
 func (l *Lease) claimBreakKey(ctx context.Context, victim leaseBody, owner string) (string, error) {
 	for gen := 0; gen < maxClaimGenerations; gen++ {
-		key := breakClaimKey(l.deployment, victim)
+		key := breakClaimKey(l.leaseNamespace(), victim)
 		if gen > 0 {
 			key = fmt.Sprintf("%s.%d", strings.TrimSuffix(key, ".json"), gen) + ".json"
 		}
@@ -811,12 +816,26 @@ func (l *Lease) setBody(b leaseBody) {
 	l.mu.Unlock()
 }
 
+func (l *Lease) leaseNamespace() string {
+	if l.namespace == "" {
+		return l.deployment
+	}
+	return l.namespace
+}
+
+func (l *Lease) objectKey() string {
+	if l.namespace != "" && l.namespace != l.deployment {
+		return "leases/" + l.namespace + "/mutation.json"
+	}
+	return backupLeaseKey(l.deployment)
+}
+
 func (l *Lease) put(ctx context.Context, b leaseBody, ifNotExists bool) error {
 	enc, err := json.Marshal(&b)
 	if err != nil {
 		return err
 	}
-	_, err = l.sp.Put(ctx, backupLeaseKey(l.deployment), bytes.NewReader(enc), storage.PutOptions{
+	_, err = l.sp.Put(ctx, l.objectKey(), bytes.NewReader(enc), storage.PutOptions{
 		ContentLength: int64(len(enc)),
 		IfNotExists:   ifNotExists,
 	})
@@ -824,7 +843,7 @@ func (l *Lease) put(ctx context.Context, b leaseBody, ifNotExists bool) error {
 }
 
 func (l *Lease) read(ctx context.Context) (leaseBody, error) {
-	rc, err := l.sp.Get(ctx, backupLeaseKey(l.deployment))
+	rc, err := l.sp.Get(ctx, l.objectKey())
 	if err != nil {
 		return leaseBody{}, err
 	}

@@ -1669,7 +1669,10 @@ func (ms *ManifestStore) Undelete(ctx context.Context, deployment, backupID stri
 	if deployment == "" || backupID == "" {
 		return false, errors.New("backup: Undelete requires deployment and backupID")
 	}
-	dead, err := ms.IsTombstoned(ctx, deployment, backupID)
+	ctx, release, dead, err := ms.lockTombstonedManifest(ctx, deployment, backupID)
+	if release != nil {
+		defer release()
+	}
 	if err != nil {
 		return false, fmt.Errorf("backup: Undelete: tombstone check: %w", err)
 	}
@@ -1895,7 +1898,10 @@ func (ms *ManifestStore) UndeleteForce(ctx context.Context, deployment, backupID
 	if deployment == "" || backupID == "" {
 		return false, errors.New("backup: UndeleteForce requires deployment and backupID")
 	}
-	dead, err := ms.IsTombstoned(ctx, deployment, backupID)
+	ctx, release, dead, err := ms.lockTombstonedManifest(ctx, deployment, backupID)
+	if release != nil {
+		defer release()
+	}
 	if err != nil {
 		return false, fmt.Errorf("backup: UndeleteForce: tombstone check: %w", err)
 	}
@@ -1904,6 +1910,9 @@ func (ms *ManifestStore) UndeleteForce(ctx context.Context, deployment, backupID
 			return false, fmt.Errorf("backup: UndeleteForce: %w", err)
 		}
 		return false, nil
+	}
+	if err := ms.requireManifest(ctx, deployment, backupID); err != nil {
+		return false, err
 	}
 	return ms.removeTombstone(ctx, deployment, backupID)
 }

@@ -3,7 +3,6 @@ package cli
 
 import (
 	"encoding/json"
-	"os"
 	"sort"
 	"strings"
 
@@ -76,7 +75,7 @@ func newDumpCmdTreeCmd() *cobra.Command {
 				}
 			}
 			walk(cmd.Root(), nil)
-			enc := json.NewEncoder(os.Stdout)
+			enc := json.NewEncoder(cmd.OutOrStdout())
 			enc.SetIndent("", "  ")
 			return enc.Encode(nodes)
 		},

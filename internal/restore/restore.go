@@ -22,6 +22,7 @@ package restore
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/binary"
 	stdjson "encoding/json"
 	"errors"
@@ -179,20 +180,27 @@ type Options struct {
 	// backup's own tablespace list.
 	TablespaceMapAll string
 
-	// ChainStagingRoot lets the operator pin the directory chain
+	// ChainStagingRoot sets the parent of the private directory chain
 	// restores use to materialise each link before merging via
 	// pg_combinebackup.  Default: a path derived from os.TempDir
 	// keyed on (deployment, leaf_backup_id) — stable across
 	// retries so a re-run after a pg_combinebackup failure or a
 	// mid-link crash skips already-materialised links via per-
-	// link completion markers. .
+	// link completion markers.
 	//
 	// Empty = use the default derived path.  Set to a custom
 	// value when staging needs to live on a specific volume
-	// (e.g. an SSD with capacity for a 100 TB chain).  Cleaned
-	// up only on successful completion of pg_combinebackup;
+	// (e.g. an SSD with capacity for a 100 TB chain). The chain
+	// work directory is cleaned on successful restore;
 	// failures preserve staging so the next attempt resumes.
 	ChainStagingRoot string
+
+	// StartCheckUser overrides the database role used by the start probe.
+	StartCheckUser string
+
+	// CheckTablespaceDestination enforces the caller's write policy after
+	// resolving the verified manifest and all explicit mappings.
+	CheckTablespaceDestination func(string) error
 
 	// ResetChainStaging forces a fresh chain-restore staging
 	// directory, removing any persisted staging from a previous
@@ -394,6 +402,14 @@ func Restore(ctx context.Context, opts Options) (res *Result, err error) {
 			return nil, output.NewError("usage.bad_flag", perr.Error()).Wrap(output.ErrUsage)
 		}
 		opts.TablespaceRemap = opts.TablespaceRemap.WithMapAll(parent, m.Tablespaces)
+	}
+
+	if opts.CheckTablespaceDestination != nil {
+		for _, path := range tablespaceDestinations(m, opts.TablespaceRemap) {
+			if err := opts.CheckTablespaceDestination(path); err != nil {
+				return nil, err
+			}
+		}
 	}
 
 	// 2pre. WAL-gap pre-flight. Refuse if the operator's PITR
@@ -960,6 +976,7 @@ func Restore(ctx context.Context, opts Options) (res *Result, err error) {
 		recoveryArmed := opts.Recovery != nil && opts.Recovery.Enable
 		pvRes, err := postverify.Verify(ctx, postverify.Options{
 			Mode:           mode,
+			PGUser:         opts.StartCheckUser,
 			DataDir:        opts.TargetDir,
 			PGMajorVersion: m.PGVersion,
 			RecoveryArmed:  recoveryArmed,
@@ -1300,6 +1317,7 @@ func clearDirContents(dir string) error {
 //
 // See data-loss audit round 3, path #2.
 func preflightTablespaceTargets(dirs []string, allowOverwrite bool) error {
+	var occupied []string
 	for _, dir := range dirs {
 		info, err := os.Stat(dir)
 		if err != nil {
@@ -1328,6 +1346,9 @@ func preflightTablespaceTargets(dirs []string, allowOverwrite bool) error {
 					Human: "point --tablespace-mapping at a fresh directory, move the existing contents aside, or pass --force to overwrite (the existing contents will be deleted irrecoverably).",
 				})
 		}
+		occupied = append(occupied, dir)
+	}
+	for _, dir := range occupied {
 		if err := clearDirContents(dir); err != nil {
 			return output.NewError("restore.tablespace_clear_failed",
 				fmt.Sprintf("restore: clear --force tablespace target %q: %v", dir, err)).Wrap(err)
@@ -1720,18 +1741,7 @@ func writeTablespaceSymlinks(target string, tsDests map[uint32]string) error {
 	return nil
 }
 
-// tablespaceDestinations lists every external directory this restore
-// will write tablespace data into: the resolved destination of each
-// tablespace in the manifest (remapped or not), plus any --tablespace-
-// mapping target the operator named that this manifest does not use —
-// they asked for it to be the destination, so it is guarded too.
-//
-// Sorted and de-duplicated so the preflight's error ordering does not
-// depend on map iteration.
-// TablespaceDestinations returns the directories a restore of m with
-// remap writes non-default tablespace data into (sorted, deduplicated).
-// Callers that stage a restore elsewhere (the recovery drill) use it to
-// expose and clean up exactly those directories.
+// TablespaceDestinations returns the directories this manifest will populate.
 func TablespaceDestinations(m *backup.Manifest, remap TablespaceRemap) []string {
 	return tablespaceDestinations(m, remap)
 }
@@ -1739,11 +1749,6 @@ func TablespaceDestinations(m *backup.Manifest, remap TablespaceRemap) []string 
 func tablespaceDestinations(m *backup.Manifest, remap TablespaceRemap) []string {
 	seen := map[string]struct{}{}
 	for _, dir := range tablespaceDestRoots(m, remap) {
-		if dir != "" {
-			seen[dir] = struct{}{}
-		}
-	}
-	for _, dir := range remap.AppliedPaths() {
 		if dir != "" {
 			seen[dir] = struct{}{}
 		}
@@ -2047,14 +2052,6 @@ func restoreIncrementalChain(ctx context.Context, opts Options, sp storage.Stora
 	if err := preflightTarget(opts.TargetDir, opts.AllowOverwrite, leaf.SystemIdentifier, opts.AllowForeignCluster); err != nil {
 		return nil, err
 	}
-	// External tablespace targets pg_combinebackup writes into must be
-	// empty/absent too — and must not silently clobber a foreign
-	// cluster's tablespace. See round-3 #2.
-	if err := preflightTablespaceTargets(
-		tablespaceDestinations(leaf, opts.TablespaceRemap), opts.AllowOverwrite); err != nil {
-		return nil, err
-	}
-
 	// 3. Build the chain: [full, inc1, ..., leaf].
 	chain, err := combine.Build(chainCtx, sp, opts.Deployment, opts.BackupID, opts.Verifier)
 	if err != nil {
@@ -2104,7 +2101,7 @@ func restoreIncrementalChain(ctx context.Context, opts Options, sp storage.Stora
 	// 5. Allocate a staging area.  Stable across retries (keyed on
 	//    deployment + leaf_backup_id) so a re-run after a crash or
 	//    pg_combinebackup failure can skip already-materialised
-	//    links via per-link completion markers. .
+	//    links via per-link completion markers.
 	//
 	//    Cleanup is now CONDITIONAL on full success — failures
 	//    preserve staging for the next attempt.  Operators force a
@@ -2114,29 +2111,20 @@ func restoreIncrementalChain(ctx context.Context, opts Options, sp storage.Stora
 		return nil, output.NewError("internal",
 			fmt.Sprintf("restore: resolve chain staging: %v", err)).Wrap(err)
 	}
+	if err := secureStagingDir(stagingRoot); err != nil {
+		return nil, err
+	}
+	if opts.ChainStagingRoot != "" {
+		if err := claimChainStaging(stagingRoot); err != nil {
+			return nil, err
+		}
+	}
 	if opts.ResetChainStaging {
-		if rmErr := os.RemoveAll(stagingRoot); rmErr != nil && !errors.Is(rmErr, stdfs.ErrNotExist) {
-			return nil, output.NewError("internal",
-				fmt.Sprintf("restore: reset chain staging %q: %v", stagingRoot, rmErr)).Wrap(rmErr)
+		if err := clearChainStaging(stagingRoot); err != nil {
+			return nil, fmt.Errorf("restore: reset chain staging %q: %w", stagingRoot, err)
 		}
 		emit(output.NewEvent(output.SeverityNotice, "restore", "chain_staging_reset").
 			WithBody(map[string]any{"staging_root": stagingRoot}))
-	}
-	// Create the staging root securely.  The DEFAULT path lives under
-	// the world-writable os.TempDir() at a name derived from
-	// (deployment, leaf_backup_id) — predictable, so a hostile local
-	// user could pre-create it (and its per-link completion markers)
-	// before we run.  A plain MkdirAll SUCCEEDS on such a pre-existing
-	// dir, exposing our staged bytes and letting a forged
-	// .pg_hardstorage_link_complete.json trick resume into skipping a
-	// link (serving attacker-controlled datadir bytes into the merged
-	// output).  secureStagingDir refuses any pre-existing staging dir
-	// we don't own or whose mode isn't 0700, and creates a fresh one
-	// with 0700 otherwise — preserving legitimate resume (a dir WE
-	// created and still own) while closing the tamper window.  See
-	// data-loss/security audit #44.
-	if err := secureStagingDir(stagingRoot); err != nil {
-		return nil, err
 	}
 	// Track success so the deferred cleanup only fires when the
 	// whole chain restore (including pg_combinebackup) succeeded.
@@ -2309,8 +2297,18 @@ func restoreIncrementalChain(ctx context.Context, opts Options, sp storage.Stora
 	// operator might mistakenly start PG against. The staging dir shares
 	// TargetDir's parent (same filesystem) so the finalizing rename is
 	// atomic; a failed/crashed merge leaves TargetDir absent.
-	combineOut := opts.TargetDir + ".pgcombine-staging"
-	_ = os.RemoveAll(combineOut) // clear any leftover from a prior crash
+	if err := preflightTablespaceTargets(tablespaceDestinations(leaf, opts.TablespaceRemap), opts.AllowOverwrite); err != nil {
+		return nil, err
+	}
+	if err := os.MkdirAll(filepath.Dir(opts.TargetDir), 0o700); err != nil {
+		return nil, fmt.Errorf("restore chain: create target parent: %w", err)
+	}
+	combineScratch, err := os.MkdirTemp(filepath.Dir(opts.TargetDir), ".pg_hardstorage-combine-")
+	if err != nil {
+		return nil, fmt.Errorf("restore chain: create merge staging: %w", err)
+	}
+	defer os.RemoveAll(combineScratch)
+	combineOut := filepath.Join(combineScratch, "data")
 	stderr := &cappedBuffer{max: maxToolOutputBytes}
 	combineCtx, combineSpan := tracing.Tracer().Start(chainCtx, "pg_combinebackup",
 		trace.WithAttributes(
@@ -2338,7 +2336,6 @@ func restoreIncrementalChain(ctx context.Context, opts Options, sp storage.Stora
 	}); err != nil {
 		combineSpan.SetStatus(codes.Error, err.Error())
 		combineSpan.End()
-		_ = os.RemoveAll(combineOut) // never leave a partial datadir behind
 		if stderr.Len() > 0 {
 			emit(output.NewEvent(output.SeverityError, "restore", "pg_combinebackup_stderr").
 				WithBody(map[string]any{"stderr": stderr.String()}))
@@ -2362,7 +2359,6 @@ func restoreIncrementalChain(ctx context.Context, opts Options, sp storage.Stora
 			zeroedFiles, derr = zeroExcludedOnDisk(combineOut, dbPlan, !opts.ScratchTarget)
 		}
 		if derr != nil {
-			_ = os.RemoveAll(combineOut)
 			if _, ok := output.AsOutputError(derr); ok {
 				return nil, derr
 			}
@@ -2377,7 +2373,6 @@ func restoreIncrementalChain(ctx context.Context, opts Options, sp storage.Stora
 	// Finalize: atomically move the completed merge into place. Only
 	// now does TargetDir come into existence with a COMPLETE datadir.
 	if err := os.Rename(combineOut, opts.TargetDir); err != nil {
-		_ = os.RemoveAll(combineOut)
 		return nil, output.NewError("restore.combine_finalize",
 			fmt.Sprintf("restore chain: finalize merged output into %q: %v", opts.TargetDir, err)).Wrap(err)
 	}
@@ -2520,6 +2515,7 @@ func restoreIncrementalChain(ctx context.Context, opts Options, sp storage.Stora
 		recoveryArmed := opts.Recovery != nil && opts.Recovery.Enable
 		pvRes, pverr := postverify.Verify(chainCtx, postverify.Options{
 			Mode:           mode,
+			PGUser:         opts.StartCheckUser,
 			DataDir:        opts.TargetDir,
 			PGMajorVersion: leaf.PGVersion,
 			RecoveryArmed:  recoveryArmed,
@@ -2789,15 +2785,8 @@ func sumFileCount(chain combine.Chain) int {
 // leaf_backup_id) so every retry of the same restore lands on the
 // same directory and its per-link completion markers.
 //
-// .
+// Explicit roots contain a separate work directory for each chain.
 func chainStagingPath(opts Options) (string, error) {
-	if opts.ChainStagingRoot != "" {
-		// Operator-pinned path: use as-is.  We deliberately do NOT
-		// suffix with deployment/backup_id when the operator
-		// supplies an explicit path — they may want to point two
-		// different restores at separate roots.
-		return opts.ChainStagingRoot, nil
-	}
 	if opts.Deployment == "" || opts.BackupID == "" {
 		return "", errors.New("chain staging: Deployment and BackupID required to derive default path")
 	}
@@ -2810,9 +2799,49 @@ func chainStagingPath(opts Options) (string, error) {
 	// parent so a hostile user can't squat the exact path before us
 	// (they'd have to own our uid-scoped parent, which they can't
 	// create with our uid).
+	if opts.ChainStagingRoot != "" {
+		// Avoid combining long user-supplied names into one path component.
+		// Separate repositories and targets can use the same parent.
+		id := sha256.Sum256([]byte(strings.Join([]string{
+			opts.RepoURL, opts.Deployment, opts.BackupID, opts.TargetDir,
+		}, "\x00")))
+		return filepath.Join(opts.ChainStagingRoot, fmt.Sprintf("pg_hardstorage-restore-chain-%x", id[:16])), nil
+	}
 	dir := fmt.Sprintf("pg_hardstorage-restore-chain-%s-%s", opts.Deployment, opts.BackupID)
 	parent := fmt.Sprintf("pg_hardstorage-restore-%d", os.Getuid())
 	return filepath.Join(os.TempDir(), parent, dir), nil
+}
+
+const chainStagingOwnerMarker = ".pg_hardstorage_chain_staging"
+
+func claimChainStaging(dir string) error {
+	marker := filepath.Join(dir, chainStagingOwnerMarker)
+	if info, err := os.Lstat(marker); err == nil && info.Mode().IsRegular() {
+		return nil
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return err
+	}
+	if len(entries) != 0 {
+		return fmt.Errorf("restore: refusing to use unrecognised non-empty chain staging %q", dir)
+	}
+	return fsutil.WriteFileSync(marker, []byte("pg_hardstorage chain staging\n"), 0o600)
+}
+
+func clearChainStaging(dir string) error {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return err
+	}
+	for _, entry := range entries {
+		if entry.Name() != chainStagingOwnerMarker {
+			if err := os.RemoveAll(filepath.Join(dir, entry.Name())); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // secureStagingDir makes stagingRoot exist as a private (0700)

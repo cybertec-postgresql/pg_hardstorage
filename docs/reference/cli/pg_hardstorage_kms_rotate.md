@@ -36,10 +36,8 @@ replica do not apply). A segment the backend refuses to overwrite
 (WORM lock) is reported as a failure: the old KEK is then still
 needed for it.
 
-Chunks are NOT re-encrypted. Per-chunk keys are derived via HKDF
-from the (unchanged) BDEK; rewrapping the DEK leaves every chunk's
-bytes untouched. KEK rotation is O(manifest count), not O(chunk
-count).
+Rotation rewraps the same DEK and leaves the chunk ciphertext unchanged.
+It also updates the repository's shared-DEK record for the new KEK reference.
 
 Multi-tenant safety: only manifests with --old-kek-ref are touched.
 Manifests wrapped under different KEK refs (other tenants) are

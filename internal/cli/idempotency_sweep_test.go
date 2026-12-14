@@ -38,7 +38,8 @@ import (
 // repoDigest hashes the repo's durable state, excluding the audit
 // chain (every run appends its own events), gc's run records and writer
 // pins under gc/ (per-run fence bookkeeping — every `repo gc --apply`
-// publishes its own), and mtime-only changes.
+// publishes its own), manifest mutation leases and claims, and mtime-only
+// changes. The fault sweep checks the mutation lease's release separately.
 func repoDigest(t *testing.T, root string) string {
 	t.Helper()
 	h := sha256.New()
@@ -51,7 +52,9 @@ func repoDigest(t *testing.T, root string) string {
 			return nil
 		}
 		rel, _ := filepath.Rel(root, path)
-		if strings.HasPrefix(rel, "audit/") || strings.HasPrefix(rel, "gc/") {
+		key := filepath.ToSlash(rel)
+		if strings.HasPrefix(key, "audit/") || strings.HasPrefix(key, "gc/") ||
+			(strings.HasPrefix(key, "leases/") && strings.Contains(key, "/manifest-mutations/")) {
 			return nil
 		}
 		paths = append(paths, rel)

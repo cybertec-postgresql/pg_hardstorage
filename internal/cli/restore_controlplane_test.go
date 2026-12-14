@@ -214,6 +214,9 @@ func TestRestore_ControlPlane_RefusesLocalOnlySafetyFlags(t *testing.T) {
 		{"--kms-config", "region=eu-central-1"},
 		{"--chain-staging-root", "/tmp/staging"},
 		{"--reset-chain-staging"},
+		{"--tablespace-mapping-all", "/tmp/tablespaces", "--force"},
+		{"--start-check-user", "restore_probe"},
+		{"--fetch-concurrency", "2"},
 		{"--start-check", "required"},
 	}
 	for _, extra := range tests {

@@ -180,6 +180,9 @@ func Stream(ctx context.Context, c *pg.Conn, opts StreamOptions, sink WALSink) e
 	}
 
 	statusInterval := opts.StatusUpdateInterval
+	if statusInterval < 0 {
+		return fmt.Errorf("replication: status update interval must be non-negative")
+	}
 	if statusInterval == 0 {
 		statusInterval = defaultStatusInterval
 	}

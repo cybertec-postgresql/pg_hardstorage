@@ -9,6 +9,26 @@ on-disk and on-the-wire schema (backup manifests, configuration, output JSON,
 and the on-disk chunk envelope): an agent built against a given schema version
 keeps reading that version for at least 24 months after a successor lands.
 
+## [1.7.3] — Unreleased
+
+### Fixed
+
+- Incremental restores isolate each chain's work in its own directory. Resetting the work for one chain preserves other files in the staging parent. The combined backup is built in a private directory before it is moved into place.
+- Recovery drills reject original tablespace paths and non-empty scratch destinations. On failure, cleanup leaves pre-existing tablespace directories alone.
+- Manifest cleanup on repositories with conditional writes coordinates with `backup undelete` and rechecks tombstones, dependent backups, and holds before purging.
+- `restore --to-latest` replays available archived WAL and promotes. `pause` and `shutdown` require an explicit recovery target. Local boot verification accepts `--start-check-user` for clusters with a custom bootstrap role.
+- Control-plane restores validate tablespace mappings. Use explicit `--tablespace-mapping` entries for remote restores. `--tablespace-mapping-all` is available for local restores.
+- `wal stream` rejects a negative `--status-interval`. `repair scrub --heal` reports failures writing its result.
+- SCP and SFTP apply the connection timeout through the SSH handshake, including when reconnecting to a peer that accepts TCP and then stops responding.
+
+### Documentation
+
+- Corrected the CLI reference, man pages, and operator documentation for restore, verification, repair, envelope encryption, KMS rotation, and plugin support.
+
+### Security
+
+- Updated release and package builds to Go 1.26.12 and updated `golang.org/x/net` to v0.64.0 for fixes in HTTP and multipart processing.
+
 ## [1.7.2] — 2026-12-09
 
 A fix for backups to stores that answer 503 often (#108) and for a

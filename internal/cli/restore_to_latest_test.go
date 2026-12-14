@@ -47,7 +47,7 @@ func TestRestoreToLatest_WritesRecoveryFilesWithoutTarget(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := string(conf)
-	for _, want := range []string{"restore_command", "recovery_target_timeline = 'latest'", "recovery_target_action = 'promote'"} {
+	for _, want := range []string{"restore_command", "recovery_target_timeline = 'latest'"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("postgresql.auto.conf missing %q:\n%s", want, got)
 		}
@@ -111,4 +111,20 @@ func TestRestorePlain_StillWritesNoRecoveryFiles(t *testing.T) {
 func nowMinus(t *testing.T, h int) time.Time {
 	t.Helper()
 	return time.Now().UTC().Add(-time.Duration(h) * time.Hour)
+}
+
+func TestRestoreToLatestRejectsNonPromotingActions(t *testing.T) {
+	for _, action := range []string{"pause", "shutdown"} {
+		t.Run(action, func(t *testing.T) {
+			target := filepath.Join(t.TempDir(), "target")
+			_, stderr, exit := runCLI(t, "restore", "db1", "latest",
+				"--target", target, "--to-latest", "--to-action", action, "-o", "json")
+			if exit != int(output.ExitMisuse) || !strings.Contains(stderr, "usage.bad_action") {
+				t.Fatalf("exit=%d, stderr=%s", exit, stderr)
+			}
+			if _, err := os.Stat(target); !os.IsNotExist(err) {
+				t.Fatalf("restore wrote the target: %v", err)
+			}
+		})
+	}
 }

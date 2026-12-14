@@ -20,11 +20,13 @@ package cli_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"net/url"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -203,6 +205,19 @@ func TestFaultSweep(t *testing.T) {
 				}
 				if got := repoDigest(t, repoDir); got != refDigest {
 					t.Fatalf("fault@%d: state after faulted run + clean re-run diverges from the fault-free reference — silent partial work survived", n)
+				}
+				if tc.name == "undelete" {
+					path := filepath.Join(repoDir, "leases", "db1", "manifest-mutations", "mutation.json")
+					data, err := os.ReadFile(path)
+					if err != nil {
+						t.Fatalf("fault@%d: read mutation lease: %v", n, err)
+					}
+					var lease struct {
+						Released bool `json:"released"`
+					}
+					if err := json.Unmarshal(data, &lease); err != nil || !lease.Released {
+						t.Fatalf("fault@%d: mutation lease still held after clean re-run (decode error: %v)", n, err)
+					}
 				}
 			}
 			t.Logf("swept %d fault positions without exhausting the call space (command makes more calls; coverage is prefix-only)", maxPositions)

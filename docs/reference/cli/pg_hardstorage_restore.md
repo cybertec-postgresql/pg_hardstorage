@@ -38,11 +38,11 @@ PITR (replaying WAL up to a target):
   --to "2026-04-27 09:42 UTC" absolute time, parsed predictably
   --to-lsn 0/3000028          recover up to (and including) this LSN
   --to-name my-restore-point  recover up to a named restore point
-  --to-latest                 recover through ALL archived WAL, then --to-action
-  --to-action pause|promote|shutdown   default pause (safest)
+  --to-latest                 replay to the end of archived WAL and promote
+  --to-action pause|promote|shutdown   explicit target only, default pause
   --to-timeline latest|<N>    default 'latest'
 
-When any of --to / --to-lsn / --to-name is set, recovery.signal is
+When any of --to / --to-lsn / --to-name / --to-latest is set, recovery.signal is
 dropped in the target dir and a recovery_target_* block is appended
 to postgresql.auto.conf. The restore_command points back at this
 binary's wal-fetch shim. Recovery settings a previous restore left in
@@ -74,7 +74,7 @@ pg_hardstorage restore <deployment> <backup-id|latest> [flags]
 ### Options
 
 ```
-      --chain-staging-root string                                                                        directory chain restores use to materialise links (default: derived path under TMPDIR; preserved across retries for resume)
+      --chain-staging-root string                                                                        parent directory for chain restore work (default: TMPDIR; a private subdirectory is preserved across failed attempts)
       --control-plane string                                                                             control-plane base URL — when set, the command is dispatched there instead of running locally
       --control-plane-ca string                                                                          PEM file pinning the control plane's TLS server certificate
       --control-plane-client-cert string                                                                 client certificate for mTLS to the control plane
@@ -91,16 +91,17 @@ pg_hardstorage restore <deployment> <backup-id|latest> [flags]
       --preview                                                                                          plan the restore but do not write anything
       --repo string                                                                                      repository URL (file://, s3://, ...) — must already exist (required)
       --require-threshold-attestation pg_hardstorage threshold attest sign backup_manifest <backup-id>   refuse to restore unless a k-of-n threshold attestation under this roster ID is present and pins this manifest's body hash; pairs with pg_hardstorage threshold attest sign backup_manifest <backup-id>
-      --reset-chain-staging                                                                              wipe the chain-staging directory before starting (force a fresh materialise even if a previous attempt's links are present)
+      --reset-chain-staging                                                                              wipe this chain's work directory before starting (preserves other files in the staging parent)
       --skip-gap-check                                                                                   bypass the WAL pre-flights: known WAL gaps, missing timeline history, and a backup whose WAL exists nowhere (operator override; the override is audit-logged)
       --start-check string                                                                               post-restore cluster-start smoke test: auto|off|required|dump (catches empty-dirs / permissions / startup failures that pg_verifybackup cannot) (default "auto")
+      --start-check-user string                                                                          database role used by the local cluster-start probe (default: try postgres and the current OS user)
       --tablespace-mapping stringArray                                                                   redirect a tablespace from OLDDIR to NEWDIR (repeatable; both paths must be absolute). Plain restores rewrite the manifest's tablespace_map; chain restores pass through to pg_combinebackup. Example: --tablespace-mapping=/mnt/ssd/ts_fast=/var/lib/pg/ts_fast
-      --tablespace-mapping-all string                                                                    redirect EVERY non-default tablespace under one absolute parent directory: tablespace <oid> is restored to <dir>/<oid> (pgBackRest's --tablespace-map-all). Covers tablespaces added after the command was scripted; an explicit --tablespace-mapping for a tablespace wins. Example: --tablespace-mapping-all=/restore/tablespaces
+      --tablespace-mapping-all string                                                                    redirect EVERY non-default tablespace under one absolute parent directory: tablespace <oid> is restored to <dir>/<oid> (pgBackRest's --tablespace-map-all). Covers tablespaces added after the command was scripted; an explicit --tablespace-mapping for a tablespace wins. Local restore only. Example: --tablespace-mapping-all=/restore/tablespaces
       --target string                                                                                    directory where the data dir will be materialised (required)
       --to string                                                                                        recover up to this time (natural language or RFC3339)
-      --to-action string                                                                                 action when target reached: pause|promote|shutdown (default "pause")
+      --to-action string                                                                                 action at an explicit recovery target: pause (default), promote, or shutdown; --to-latest only supports promote
       --to-exclusive                                                                                     stop recovery just BEFORE the target (default: just after)
-      --to-latest                                                                                        recover through ALL archived WAL (no point-in-time target): restore_command replays every segment the repository holds on the target timeline, then --to-action applies. This is the ordinary disaster-recovery shape — without it, a plain restore boots with only the WAL bundled in the backup and silently ignores everything archived since.
+      --to-latest                                                                                        replay to the end of archived WAL and promote (no point-in-time target). This is the ordinary disaster-recovery shape — without it, a plain restore boots with only the WAL bundled in the backup and silently ignores everything archived since.
       --to-lsn string                                                                                    recover up to this LSN (e.g. 0/3000028)
       --to-name string                                                                                   recover up to this PostgreSQL named restore point
       --to-timeline string                                                                               target timeline: 'latest' or an explicit TLI number (default "latest")

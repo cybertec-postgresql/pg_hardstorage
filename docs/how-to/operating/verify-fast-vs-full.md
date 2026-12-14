@@ -81,11 +81,11 @@ NOT detected** in this mode — only absence.
 
 ## Full verify
 
-The end-to-end verifier: restore the backup into a sandbox PG,
-run `pg_verifybackup` against it, and confirm the cluster
-opens. The sandbox is a Docker container by default; for the
-isolated microVM variant, see the Firecracker sandbox how-to
-(coming soon).
+Full verify restores the backup to scratch storage and runs
+`pg_verifybackup -n` in a verification sandbox to check the restored
+files. For a PostgreSQL startup probe, use `restore --start-check=required`
+on a scratch target. To test WAL replay, run a restore with the desired
+recovery target and check that PostgreSQL reaches it.
 
 ```bash
 pg_hardstorage verify db1 <backup-id> --full

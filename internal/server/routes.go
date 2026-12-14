@@ -220,6 +220,9 @@ func validateRestorePITRArgs(args map[string]any) (code, message string, ok bool
 		}
 	}
 	if v, isStr := args["to_action"].(string); isStr {
+		if latest, _ := args["to_latest"].(bool); latest && v != "" && v != "promote" {
+			return "usage.bad_action", "to_latest always promotes; pause and shutdown require an explicit recovery target", false
+		}
 		switch v {
 		case "", "pause", "promote", "shutdown":
 		default:
@@ -861,6 +864,10 @@ func (s *Server) handleEnqueueRestore(w http.ResponseWriter, r *http.Request, de
 	if err := validateRestoreTargetDir(targetDir, s.cfg.RestoreRoots); err != nil {
 		s.writeError(w, http.StatusBadRequest, "usage.bad_target_dir",
 			"deployments/<n>/restores: "+err.Error())
+		return
+	}
+	if v, ok := args["tablespace_mapping_all"]; ok && v != nil && v != "" {
+		s.writeError(w, http.StatusBadRequest, "usage.unsupported_flag", "tablespace_mapping_all is unsupported; supply explicit tablespace mappings")
 		return
 	}
 	// Every tablespace_mapping destination is a directory the restore

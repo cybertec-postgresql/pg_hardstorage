@@ -60,6 +60,9 @@ func runRestoreControlPlane(cmd *cobra.Command, opts restoreOpts) error {
 		"start-check":                   "the cluster-start smoke test runs only in a local restore",
 		"verify-restore":                "the cluster-start smoke test runs only in a local restore",
 		"kms-config":                    "cloud-KMS settings come from the agent's own config (kms.providers)",
+		"tablespace-mapping-all":        "use an explicit --tablespace-mapping for each tablespace or run the restore locally",
+		"start-check-user":              "the cluster-start smoke test runs only in a local restore",
+		"fetch-concurrency":             "the remote agent controls its fetch concurrency",
 		"chain-staging-root":            "chain staging lives on the agent host and is not remotely configurable",
 		"reset-chain-staging":           "chain staging lives on the agent host and is not remotely configurable",
 	}); err != nil {

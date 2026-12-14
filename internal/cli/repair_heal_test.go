@@ -543,3 +543,18 @@ func readChunkRaw(t *testing.T, sp storage.StoragePlugin, h repo.Hash) []byte {
 	}
 	return b.Bytes()
 }
+
+func TestRepairScrubDiagnosticReportsMismatchedHash(t *testing.T) {
+	w := newHealWorld(t)
+	hash, _ := w.commitChunkedManifest(t, "db1", "diagnostic", []byte("valid original chunk"))
+	if err := w.sp.Delete(context.Background(), repo.ChunkKey(hash)); err != nil {
+		t.Fatal(err)
+	}
+	stdout, stderr, exit := runCmd(t, "repair", "scrub", "--repo", w.repoURL, "--sample-count", "0", "-o", "json")
+	if exit != int(output.ExitVerifyFailed) || !strings.Contains(stderr, "verify.scrub_mismatch") {
+		t.Fatalf("exit=%d, stderr=%s", exit, stderr)
+	}
+	if !strings.Contains(stdout, hash.String()) {
+		t.Fatalf("diagnostic result omitted mismatched hash %s: %s", hash, stdout)
+	}
+}

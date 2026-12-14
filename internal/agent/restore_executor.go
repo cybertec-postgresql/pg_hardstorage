@@ -146,6 +146,9 @@ func (e *RestoreExecutor) Execute(ctx context.Context, job *ControlPlaneJob, pro
 	if err != nil {
 		return nil, err
 	}
+	if v, ok := job.Args["tablespace_mapping_all"]; ok && v != nil && v != "" {
+		return nil, errors.New("restore-executor: tablespace_mapping_all is unsupported; supply explicit tablespace mappings")
+	}
 	// Write-root gate. target_dir and every tablespace destination are
 	// directories this restore creates and fills, so they are checked
 	// together against the control plane's restore_roots (stamped into
@@ -297,7 +300,10 @@ func (e *RestoreExecutor) Execute(ctx context.Context, job *ControlPlaneJob, pro
 		VerifyMode:          verifyRestoreMode,
 		Recovery:            rec,
 		TablespaceRemap:     tsRemap,
-		KEKForRef:           kekFor,
+		CheckTablespaceDestination: func(path string) error {
+			return checkRestoreWriteRoot("resolved tablespace destination", path, roots)
+		},
+		KEKForRef: kekFor,
 		// Cloud-KMS-encrypted backups unwrap the DEK server-side. Provider
 		// settings come from the config's `kms.providers` entry for the
 		// manifest's own KEKRef, falling back to the host's ambient cloud
@@ -439,6 +445,13 @@ func buildRecoveryFromArgs(args map[string]any, targetTime time.Time) (*restore.
 			return nil, fmt.Errorf("restore-executor: to_action %q must be one of pause|promote|shutdown", v)
 		}
 	}
+	if toLatest {
+		if r.Action != "" && r.Action != "promote" {
+			return nil, errors.New("restore-executor: to_latest always promotes; pause and shutdown require an explicit recovery target")
+		}
+		r.Action = "promote"
+	}
+
 	if v, ok := args["to_timeline"].(string); ok {
 		if v != "" && v != "latest" {
 			if _, err := parsePositiveUint32(v); err != nil {
@@ -585,16 +598,37 @@ func checkRestoreWriteRoot(what, path string, roots []string) error {
 	if len(roots) == 0 {
 		return nil
 	}
+	resolved, err := resolveWritePath(path)
+	if err != nil {
+		return fmt.Errorf("restore-executor: resolve %s %q: %w", what, path, err)
+	}
 	for _, root := range roots {
-		rel, err := filepath.Rel(filepath.Clean(root), path)
+		resolvedRoot, err := resolveWritePath(filepath.Clean(root))
 		if err != nil {
 			continue
 		}
-		if rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		rel, err := filepath.Rel(resolvedRoot, resolved)
+		if err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 			return nil
 		}
 	}
 	return fmt.Errorf("restore-executor: %s %q is outside the control plane's restore roots %v; refusing", what, path, roots)
+}
+
+// resolveWritePath resolves existing ancestors even when the restore will
+// create the final directory. Broken symlinks are refused.
+func resolveWritePath(path string) (string, error) {
+	if _, err := os.Lstat(path); err == nil {
+		return filepath.EvalSymlinks(path)
+	} else if !os.IsNotExist(err) {
+		return "", err
+	}
+	parent := filepath.Dir(path)
+	if parent == path {
+		return "", fmt.Errorf("cannot resolve %q", path)
+	}
+	resolved, err := resolveWritePath(parent)
+	return filepath.Join(resolved, filepath.Base(path)), err
 }
 
 // boolArg reads an optional boolean job arg. Absent is false; a

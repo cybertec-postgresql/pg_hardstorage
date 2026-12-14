@@ -15,9 +15,6 @@ package cli_test
 
 import (
 	"encoding/json"
-	"os/exec"
-	"path/filepath"
-	"runtime"
 	"sort"
 	"strings"
 	"testing"
@@ -34,19 +31,12 @@ type dumpNode struct {
 
 func dumpTree(t *testing.T) []dumpNode {
 	t.Helper()
-	_, here, _, ok := runtime.Caller(0)
-	if !ok {
-		t.Fatal("runtime.Caller failed")
-	}
-	root := filepath.Clean(filepath.Join(filepath.Dir(here), "..", ".."))
-	bin := filepath.Join(root, "bin", "pg_hardstorage")
-
-	out, err := exec.Command(bin, "__dump-cmd-tree").Output()
-	if err != nil {
-		t.Skipf("bin/pg_hardstorage not built or not runnable (%v); run `make build`", err)
+	out, stderr, exit := runCLI(t, "__dump-cmd-tree")
+	if exit != 0 {
+		t.Fatalf("dump command tree exited %d: %s", exit, stderr)
 	}
 	var nodes []dumpNode
-	if err := json.Unmarshal(out, &nodes); err != nil {
+	if err := json.Unmarshal([]byte(out), &nodes); err != nil {
 		t.Fatalf("parse cmd-tree JSON: %v", err)
 	}
 	if len(nodes) == 0 {
