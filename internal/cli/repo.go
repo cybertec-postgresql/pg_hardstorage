@@ -152,7 +152,7 @@ func runRepoInit(cmd *cobra.Command, url, wormMode, wormRetention, compression s
 	}
 
 	body := repoInitBody{
-		URL:       res.URL,
+		URL:       redactRepoURL(res.URL),
 		ID:        res.ID,
 		Schema:    res.Schema,
 		CreatedAt: res.Metadata.CreatedAt,
@@ -165,7 +165,7 @@ func runRepoInit(cmd *cobra.Command, url, wormMode, wormRetention, compression s
 func mapRepoInitError(url string, err error) error {
 	if errors.Is(err, repo.ErrAlreadyExists) {
 		return output.NewError("conflict.repo_exists",
-			fmt.Sprintf("a repository already exists at %s", url)).
+			fmt.Sprintf("a repository already exists at %s", redactRepoURL(url))).
 			WithSuggestion(&output.Suggestion{
 				Human:  "use a different URL or open the existing repo with `repo check`",
 				DocURL: "docs/SPEC.md",

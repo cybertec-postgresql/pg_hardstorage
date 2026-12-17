@@ -73,7 +73,7 @@ func runDeploymentList(cmd *cobra.Command) error {
 		entry := deploymentListEntry{
 			Name:           n,
 			PGConnection:   redactDSN(dep.PGConnection),
-			Repo:           dep.Repo,
+			Repo:           redactRepoURL(dep.Repo),
 			Tenant:         dep.Tenant,
 			Classification: effectiveClassification(dep.Classification),
 			BackupSchedule: scheduleSummary(dep.Schedule.Backup),

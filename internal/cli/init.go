@@ -291,7 +291,7 @@ func newInitResultBody(p *paths.Paths, opts initOpts, deployment, pgConn, repoUR
 		// Redacted: this document is what scripts capture and log
 		// (`init -o json | tee`); the config file holds the real DSN.
 		PGConnection:   redactDSN(pgConn),
-		RepoURL:        repoURL,
+		RepoURL:        redactRepoURL(repoURL),
 		PGVersion:      pgVersion,
 		SystemID:       identity.SystemID,
 		Timeline:       uint32(identity.Timeline),

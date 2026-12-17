@@ -730,7 +730,7 @@ func appendDrillChecks(ctx context.Context, cfg *config.LoadResult, maxAge time.
 		if herr != nil {
 			continue // best-effort, like the other doctor probes
 		}
-		rep := drillStatusReport{Deployment: name, Repo: dep.Repo}
+		rep := drillStatusReport{Deployment: name, Repo: redactRepoURL(dep.Repo)}
 		if len(entries) == 0 {
 			out = append(out, rep)
 			issues = append(issues, doctorIssue{
@@ -794,7 +794,7 @@ func appendDrillChecks(ctx context.Context, cfg *config.LoadResult, maxAge time.
 // fields + surfaced via doctorIssue entries; the function never
 // returns an error.
 func checkOneRepo(ctx context.Context, url string) (repoCheckReport, []doctorIssue) {
-	r := repoCheckReport{URL: url}
+	r := repoCheckReport{URL: redactRepoURL(url)}
 	var issues []doctorIssue
 
 	repoMeta, sp, err := repo.Open(ctx, url)

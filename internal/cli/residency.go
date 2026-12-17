@@ -191,7 +191,7 @@ func runResidencyCheck(cmd *cobra.Command, deployment string) error {
 
 	body := residencyCheckBody{
 		Deployment: deployment,
-		Repo:       dep.Repo,
+		Repo:       redactRepoURL(dep.Repo),
 		Region:     region,
 		Allowed:    append([]string(nil), dep.Residency...),
 	}

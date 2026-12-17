@@ -417,7 +417,7 @@ func openRepo(ctx context.Context, url string) (*repo.Metadata, storage.StorageP
 	if err != nil {
 		if errors.Is(err, repo.ErrNotARepo) {
 			return nil, nil, output.NewError("notfound.repo",
-				fmt.Sprintf("no pg_hardstorage repository at %s", url)).Wrap(err)
+				fmt.Sprintf("no pg_hardstorage repository at %s", redactRepoURL(url))).Wrap(err)
 		}
 		if errors.Is(err, storage.ErrUnknownScheme) {
 			return nil, nil, output.NewError("usage.unknown_scheme",

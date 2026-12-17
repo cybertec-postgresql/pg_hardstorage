@@ -70,7 +70,7 @@ func runStatus(cmd *cobra.Command, deployment, repoURL string) error {
 		}
 	}
 
-	body := statusBody{Generated: time.Now().UTC(), Repo: repoURL}
+	body := statusBody{Generated: time.Now().UTC(), Repo: redactRepoURL(repoURL)}
 
 	//: per-deployment logical-stream registry (no PG round-trip;
 	// just reads the local state-file registry). Operators wanting

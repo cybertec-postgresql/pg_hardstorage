@@ -197,7 +197,7 @@ func runRecoveryDrillHistory(cmd *cobra.Command, f recoveryDrillHistoryFlags) er
 	summary := recovery.Summarize(timeOrder)
 
 	body := drillHistoryBody{
-		URL:        f.repoURL,
+		URL:        redactRepoURL(f.repoURL),
 		Deployment: f.deployment,
 		Verdict:    f.verdict,
 		Summary:    summary,

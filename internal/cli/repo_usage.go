@@ -77,7 +77,7 @@ func runRepoUsage(cmd *cobra.Command, repoURL string) error {
 // metric exporter) can reuse the categorisation without going
 // through the CLI dispatcher.
 func scanRepoUsage(ctx context.Context, sp storage.StoragePlugin, repoURL string) (repoUsageBody, error) {
-	body := repoUsageBody{URL: repoURL}
+	body := repoUsageBody{URL: redactRepoURL(repoURL)}
 
 	// Each entry: prefix → bucket name. The categorisation logic
 	// below looks at the FULL key (after listing under the bucket's
