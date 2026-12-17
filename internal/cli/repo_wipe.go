@@ -264,7 +264,7 @@ func runRepoWipe(cmd *cobra.Command, url, reason, approvalID string, force, yes,
 		approvalIDOut = gateReq.ID
 	}
 	return d.Result(output.NewResult(cmd.CommandPath()).WithBody(repoWipeBody{
-		URL:           url,
+		URL:           redactRepoURL(url),
 		ApprovalID:    approvalIDOut,
 		Forced:        gateReq == nil,
 		Reason:        reason,

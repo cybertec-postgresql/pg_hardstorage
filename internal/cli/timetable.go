@@ -268,7 +268,7 @@ func runTimetableEmit(cmd *cobra.Command, f timetableEmitFlags) error {
 	sql := buildTimetableSQL(jobs, f)
 	body := timetableEmitBody{
 		Schema:     "pg_hardstorage.timetable.emit.v1",
-		Repo:       f.repoURL,
+		Repo:       redactRepoURL(f.repoURL),
 		Deployment: f.deployment,
 		Prefix:     f.prefix,
 		Binary:     f.binary,

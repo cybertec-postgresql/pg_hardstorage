@@ -1949,7 +1949,7 @@ func defaultIfEmpty(s, def string) string {
 func mapRepoErr(url string, err error) error {
 	if errors.Is(err, repo.ErrNotARepo) {
 		return output.NewError("notfound.repo",
-			fmt.Sprintf("restore: no pg_hardstorage repository at %s", url)).Wrap(err)
+			fmt.Sprintf("restore: no pg_hardstorage repository at %s", storage.RedactURL(url))).Wrap(err)
 	}
 	return fmt.Errorf("restore: open repo: %w", err)
 }

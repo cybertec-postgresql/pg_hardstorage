@@ -138,7 +138,7 @@ func runRepoSetMode(cmd *cobra.Command, url, modeArg, approvalID string) error {
 	}
 
 	return d.Result(output.NewResult(cmd.CommandPath()).WithBody(repoSetModeBody{
-		URL:          res.URL,
+		URL:          redactRepoURL(res.URL),
 		PreviousMode: string(res.PreviousMode),
 		Mode:         string(res.Mode),
 		UpdatedAt:    res.UpdatedAt,
@@ -187,7 +187,7 @@ func mapApprovalGateError(opName, requestID string, err error) error {
 func mapRepoSetModeError(url string, err error) error {
 	if errors.Is(err, repo.ErrNotARepo) {
 		return output.NewError("notfound.repo",
-			fmt.Sprintf("repo set-mode: no pg_hardstorage repository at %s", url)).
+			fmt.Sprintf("repo set-mode: no pg_hardstorage repository at %s", redactRepoURL(url))).
 			WithSuggestion(&output.Suggestion{
 				Human:   "create the repository first",
 				Command: "pg_hardstorage repo init " + url,

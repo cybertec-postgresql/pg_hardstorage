@@ -157,7 +157,7 @@ func runCapacityPreflight(cmd *cobra.Command, opts capacityPreflightOptions) err
 		// hard refusal. Caller (operator) sees both the
 		// probe error and that the gate didn't fire.
 		return d.Result(output.NewResult(cmd.CommandPath()).WithBody(capacityPreflightBody{
-			Repo:           opts.repoURL,
+			Repo:           redactRepoURL(opts.repoURL),
 			Verdict:        string(capacity.PreflightUnsupported),
 			ProjectedBytes: projected,
 			SafetyFactor:   capacity.DefaultSafetyFactor,
@@ -167,7 +167,7 @@ func runCapacityPreflight(cmd *cobra.Command, opts capacityPreflightOptions) err
 	}
 
 	body := capacityPreflightBody{
-		Repo:           opts.repoURL,
+		Repo:           redactRepoURL(opts.repoURL),
 		Verdict:        string(res.Verdict),
 		ProjectedBytes: res.ProjectedBytes,
 		RequiredBytes:  res.RequiredBytes,

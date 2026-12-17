@@ -192,7 +192,7 @@ func runRepoCheck(cmd *cobra.Command, repoURL string) error {
 	}
 
 	body := repoCheckBody{
-		URL:                      repoURL,
+		URL:                      redactRepoURL(repoURL),
 		RepoID:                   meta.ID,
 		Schema:                   meta.Schema,
 		Deployments:              depReports,
@@ -246,7 +246,7 @@ func runRepoCheck(cmd *cobra.Command, repoURL string) error {
 				body.MissingChunks)).
 			WithSuggestion(&output.Suggestion{
 				Human:   "this is real corruption — restores referencing these chunks will fail. Investigate with `pg_hardstorage repair chunks --missing` before taking new backups.",
-				Command: "pg_hardstorage repair chunks --missing --repo " + repoURL,
+				Command: "pg_hardstorage repair chunks --missing --repo " + redactRepoURL(repoURL),
 			})
 	}
 	if len(body.OrphanedReplicas) > 0 {
@@ -255,7 +255,7 @@ func runRepoCheck(cmd *cobra.Command, repoURL string) error {
 				len(body.OrphanedReplicas), strings.Join(body.OrphanedReplicas, ", "))).
 			WithSuggestion(&output.Suggestion{
 				Human:   "the primary manifest was deleted while its redundancy copy survived — which is what that copy is for. Each is recoverable with `repair manifest <deployment> <backup-id>`, which re-verifies the replica's signature before restoring it. Until then these backups are invisible to list/status/restore.",
-				Command: "pg_hardstorage repair manifest <deployment> " + body.OrphanedReplicas[0] + " --repo " + repoURL,
+				Command: "pg_hardstorage repair manifest <deployment> " + body.OrphanedReplicas[0] + " --repo " + redactRepoURL(repoURL),
 			})
 	}
 	if body.SignatureFailures > 0 {
@@ -271,7 +271,7 @@ func runRepoCheck(cmd *cobra.Command, repoURL string) error {
 				body.SignatureFailures, strings.Join(capList(sigFailedKeys, 3), ", "))).
 			WithSuggestion(&output.Suggestion{
 				Human:   "a manifest either failed Ed25519 verification or failed to parse — investigate with `pg_hardstorage repair manifest` and check the audit chain for tampering.",
-				Command: "pg_hardstorage audit verify-chain --repo " + repoURL,
+				Command: "pg_hardstorage audit verify-chain --repo " + redactRepoURL(repoURL),
 			})
 	}
 	if body.UnreadableManifests > 0 {

@@ -109,7 +109,7 @@ func runWalGaps(cmd *cobra.Command, deployment, repoURL string, timeline uint32,
 	body := walGapsBody{
 		Schema:        "pg_hardstorage.wal.gaps.v1",
 		Deployment:    deployment,
-		Repo:          repoURL,
+		Repo:          redactRepoURL(repoURL),
 		TimelineMatch: timeline,
 		Total:         total,
 		Records:       filtered,

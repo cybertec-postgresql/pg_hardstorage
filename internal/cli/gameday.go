@@ -368,7 +368,7 @@ func runGameDayReport(cmd *cobra.Command, repoURL, scenarioFilter string, since 
 
 	body := gameDayReportBody{
 		Schema:        "pg_hardstorage.gameday.report.v1",
-		Repo:          repoURL,
+		Repo:          redactRepoURL(repoURL),
 		Filter:        scenarioFilter,
 		WindowSeconds: int64(since / time.Second),
 		Total:         len(events),

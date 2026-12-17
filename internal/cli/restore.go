@@ -815,7 +815,7 @@ func resolveLatestFromRepo(ctx context.Context, repoURL, deployment string, veri
 	if err != nil {
 		if errors.Is(err, repo.ErrNotARepo) {
 			return "", 0, output.NewError("notfound.repo",
-				fmt.Sprintf("restore: no pg_hardstorage repository at %s", repoURL)).Wrap(err)
+				fmt.Sprintf("restore: no pg_hardstorage repository at %s", redactRepoURL(repoURL))).Wrap(err)
 		}
 		if errors.Is(err, storage.ErrUnknownScheme) {
 			return "", 0, output.NewError("usage.unknown_scheme", err.Error()).Wrap(output.ErrUsage)
@@ -844,7 +844,7 @@ func resolveBackupForTimeFromRepo(ctx context.Context, repoURL, deployment strin
 	if err != nil {
 		if errors.Is(err, repo.ErrNotARepo) {
 			return "", 0, output.NewError("notfound.repo",
-				fmt.Sprintf("restore: no pg_hardstorage repository at %s", repoURL)).Wrap(err)
+				fmt.Sprintf("restore: no pg_hardstorage repository at %s", redactRepoURL(repoURL))).Wrap(err)
 		}
 		if errors.Is(err, storage.ErrUnknownScheme) {
 			return "", 0, output.NewError("usage.unknown_scheme", err.Error()).Wrap(output.ErrUsage)

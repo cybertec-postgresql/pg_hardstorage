@@ -104,7 +104,7 @@ func runWalAudit(cmd *cobra.Command, deployment, repoURL string, tliFilter uint3
 	body := walAuditBody{
 		Schema:         "pg_hardstorage.wal.audit.v1",
 		Deployment:     deployment,
-		Repo:           repoURL,
+		Repo:           redactRepoURL(repoURL),
 		TimelineFilter: tliFilter,
 		Timelines:      timelines,
 		SegmentCount:   len(segs),

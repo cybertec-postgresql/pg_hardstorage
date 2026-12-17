@@ -3269,7 +3269,7 @@ func validateWALDeployment(op, deployment string) error {
 func mapRepoOpenErr(repoURL string, err error) error {
 	if errors.Is(err, repo.ErrNotARepo) {
 		return output.NewError("notfound.repo",
-			fmt.Sprintf("wal stream: no pg_hardstorage repository at %s", repoURL)).
+			fmt.Sprintf("wal stream: no pg_hardstorage repository at %s", redactRepoURL(repoURL))).
 			WithSuggestion(&output.Suggestion{
 				Human:   "create the repository first",
 				Command: "pg_hardstorage repo init " + repoURL,

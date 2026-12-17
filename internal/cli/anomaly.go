@@ -149,7 +149,7 @@ func runAnomalyCheck(cmd *cobra.Command, deployment, repoURL string, threshold f
 		body := anomalyCheckBody{
 			Schema:           anomaly.Schema,
 			Deployment:       deployment,
-			Repo:             repoURL,
+			Repo:             redactRepoURL(repoURL),
 			Threshold:        threshold,
 			Window:           window,
 			MinSamples:       minSamples,
@@ -199,7 +199,7 @@ func runAnomalyCheck(cmd *cobra.Command, deployment, repoURL string, threshold f
 	body := anomalyCheckBody{
 		Schema:           anomaly.Schema,
 		Deployment:       deployment,
-		Repo:             repoURL,
+		Repo:             redactRepoURL(repoURL),
 		Threshold:        threshold,
 		Window:           window,
 		MinSamples:       minSamples,

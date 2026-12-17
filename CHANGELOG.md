@@ -27,6 +27,7 @@ keeps reading that version for at least 24 months after a successor lands.
 
 ### Security
 
+- Repository URLs are redacted wherever a command shows them (text and JSON results, error messages, suggested commands): secret query parameters such as azblob's `account_key=`, SAS `sig=` and S3 signature/session tokens, and a `user:password@` userinfo, print as `****`. A URL without secrets is shown unchanged; the config file keeps the real URL.
 - Updated release and package builds to Go 1.26.12 and updated `golang.org/x/net` to v0.64.0 for fixes in HTTP and multipart processing.
 
 ## [1.7.2] — 2026-12-09

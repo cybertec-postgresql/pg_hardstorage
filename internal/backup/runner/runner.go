@@ -1243,7 +1243,7 @@ func probeConfigLocations(ctx context.Context, dsn string) (pg.ConfigFileLocatio
 func mapRepoErr(url string, err error) error {
 	if errors.Is(err, repo.ErrNotARepo) {
 		return output.NewError("notfound.repo",
-			fmt.Sprintf("backup: no pg_hardstorage repository at %s (run `pg_hardstorage repo init`)", url)).
+			fmt.Sprintf("backup: no pg_hardstorage repository at %s (run `pg_hardstorage repo init`)", storage.RedactURL(url))).
 			Wrap(err)
 	}
 	if errors.Is(err, storage.ErrUnknownScheme) {

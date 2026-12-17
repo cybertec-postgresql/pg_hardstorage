@@ -130,7 +130,7 @@ func runFleetSearch(cmd *cobra.Command, opts fleetSearchOptions) error {
 	}
 
 	body := fleetSearchBody{
-		RepoURL:    opts.repoURL,
+		RepoURL:    redactRepoURL(opts.repoURL),
 		Query:      q.String(),
 		Hits:       res.Hits,
 		Count:      len(res.Hits),
